@@ -12,6 +12,16 @@ Non-obvious things hit while building. Add to this list; never delete.
 - "Postgres inside the context" = Meko AMP: a Postgres database inside a datapack. Owner-only to create; public endpoint needs your IP /24 allow-listed; password shown once. `DATABASE_URL` is the only thing to change to move the catalog there. Not yet tried.
 - Traces, learnings and the trace viewer are **portal features**, not MCP tools. Our own decision trace lives in `traces/*.json`; the video should show both.
 
+### Measured on 2026-12-03 (probe against the real datapack)
+- **Every tool needs `conversation_id`**, even `datapack_list`. The client opens one conversation per process and injects it.
+- `metadata` and `plan` must be JSON **strings**, not objects. The client stringifies them.
+- Tool output arrives as `structuredContent = {"result": "<json string>"}`. The client unwraps it.
+- `memory_search` returns every memory in the datapack regardless of `agent_id`; hits carry `metadata`, `score`, `raw_similarity_score`, `agent_id`, `run_id`. Score for a near-verbatim query was 0.51, paraphrase 0.48. `match_quality` is lowercase (`mid`).
+- **`memory_promote` evicts the memory from the private store** and inserts it into the shared knowledge base (Learnings). After promotion it no longer appears in `memory_search`; `knowledgebase_search` returns it as a chunk with `metadata_filters.source = "memory"`, `memory_id`, `agent_id` and a `rerank_score` (0.999 for the same text). That is why T2 reads the knowledge base. `context_search`'s `knowledge_base` bucket came back empty for the same query, so do not rely on it for T2.
+- Promoted memories **cannot be deleted or edited over MCP** (their error cites GH #314 / MEKO-220). Use the Cloud UI Learnings tab. One probe learning about pool_exhausted was promoted by accident on 2026-12-03 and must be deleted there before any eval.
+- `memory_get_all` does not take `limit`.
+- `context_search` returns `token_savings` ({tokens_sent, tokens_saved}); worth showing in the video.
+
 ## Anthropic SDK (1.16)
 - Tool runner iteration cap is `max_iterations` inside the params object, not a second `options` argument.
 - `betas: ["server-side-fallback-2026-07-01"], fallbacks: "default"` is on every request so a safety refusal falls back instead of killing the run.

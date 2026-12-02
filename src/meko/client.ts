@@ -6,8 +6,10 @@ import { config, requireMeko } from "../config.js";
 
 export interface MemoryHit { id?: string; text: string; score: number; rawSimilarity?: number; metadata: Record<string, unknown>; promoted?: boolean }
 
+export interface KnowledgeHit { id: string; text: string; documentId?: string; score: number; rank?: number; distance?: number; promotedFromMemory: boolean; memoryId?: string; agentId?: string; metadata: Record<string, unknown> }
+
 export interface ContextHit { source: "memory" | "knowledge_base" | "conversation"; text: string; score?: number; metadata?: Record<string, unknown> }
-export interface ContextResult { matchQuality: string; agentHint: string; hits: ContextHit[]; raw: unknown }
+export interface ContextResult { matchQuality: string; agentHint: string; hits: ContextHit[]; tokenSavings?: unknown; raw: unknown }
 
 type ToolResult = { content?: Array<{ type: string; text?: string }>; structuredContent?: unknown; isError?: boolean };
 
@@ -16,6 +18,8 @@ export class Meko {
   readonly datapackId: string;
   readonly agentId: string;
   calls = 0;
+  /** Meko requires conversation_id on almost every tool. One is opened lazily per client and reused unless a call passes its own. */
+  private defaultConversationId?: string;
 
   constructor(opts: { agentId: string; datapackId?: string }) {
     this.agentId = opts.agentId;
@@ -43,12 +47,26 @@ export class Meko {
   async call<T = unknown>(name: string, args: Record<string, unknown>): Promise<T> {
     if (!this.client) throw new Error("Meko client not connected");
     this.calls++;
+    if (name !== "conversation_create" && !args.conversation_id) {
+      this.defaultConversationId ??= await this.conversationCreate(`memorysre session ${this.agentId} ${new Date().toISOString()}`, { kind: "session", engineer: this.agentId });
+      args = { ...args, conversation_id: this.defaultConversationId };
+    }
+    // Meko wants metadata (and plan) as JSON strings, not objects.
+    if (args.metadata && typeof args.metadata === "object") args = { ...args, metadata: JSON.stringify(args.metadata) };
+    if (Array.isArray(args.plan)) args = { ...args, plan: JSON.stringify(args.plan) };
     const payload = { ...args, ...(this.datapackId ? { datapack_id: this.datapackId } : {}) };
     const res = (await this.client.callTool({ name, arguments: payload })) as ToolResult;
-    if (res.structuredContent !== undefined) return res.structuredContent as T;
     const text = (res.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n");
     if (res.isError) throw new Error(`meko ${name}: ${text.slice(0, 500)}`);
-    try { return JSON.parse(text) as T; } catch { return text as unknown as T; }
+    let parsed: any = res.structuredContent;
+    if (parsed === undefined) { try { parsed = JSON.parse(text); } catch { return text as unknown as T; } }
+    // Meko wraps tool output as {"result": "<json string>"}; unwrap once.
+    if (parsed && typeof parsed === "object" && "result" in parsed && Object.keys(parsed).length === 1) {
+      const inner = parsed.result;
+      if (typeof inner === "string") { try { parsed = JSON.parse(inner); } catch { parsed = inner; } } else parsed = inner;
+    }
+    if (parsed && typeof parsed === "object" && typeof parsed.error === "string") throw new Error(`meko ${name}: ${parsed.error} ${parsed.detail ?? ""}`.trim());
+    return parsed as T;
   }
 
   // ---- memory ---------------------------------------------------------------
@@ -75,6 +93,19 @@ export class Meko {
     return this.call("memory_promote", { memory_ids: memoryIds, agent_id: this.agentId, ...(conversationId ? { conversation_id: conversationId } : {}) });
   }
 
+  async memoryDelete(memoryId: string) { return this.call("memory_delete_by_id", { memory_id: memoryId }); }
+
+  // ---- knowledge base: promoted learnings (source=memory) and uploaded runbooks live here -----------------
+  async knowledgeSearch(query: string, limit = 5): Promise<KnowledgeHit[]> {
+    const r = await this.call<any>("knowledgebase_search", { query, limit });
+    const list: any[] = r?.results ?? [];
+    return list.map((k) => ({
+      id: k.id, text: k.chunk_text ?? k.text ?? "", documentId: k.document_id,
+      score: Number(k.rerank_score ?? (k.rank ? Math.min(1, k.rank * 10) : 0)), rank: k.rank, distance: k.distance,
+      promotedFromMemory: k.metadata_filters?.source === "memory", memoryId: k.metadata_filters?.memory_id, agentId: k.metadata_filters?.agent_id, metadata: k.metadata_filters ?? {},
+    }));
+  }
+
   // ---- context (memory + knowledge + conversations in one call) ---------------
   async contextSearch(query: string, opts: { limit?: number; forceSource?: string; conversationId?: string } = {}): Promise<ContextResult> {
     const r = await this.call<any>("context_search", {
@@ -83,18 +114,22 @@ export class Meko {
       ...(opts.conversationId ? { conversation_id: opts.conversationId } : {}),
     });
     const hits: ContextHit[] = [];
+    const buckets = r?.results ?? r ?? {};
     for (const source of ["memory", "knowledge_base", "conversation"] as const) {
-      const bucket = r?.[source] ?? r?.results?.[source];
-      const items: any[] = Array.isArray(bucket) ? bucket : bucket?.results ?? bucket?.items ?? [];
+      const bucket = buckets?.[source];
+      const items: any[] = Array.isArray(bucket) ? bucket : bucket?.hits ?? bucket?.results ?? bucket?.items ?? [];
       for (const it of items) hits.push({ source, text: it.memory ?? it.text ?? it.content ?? it.chunk ?? JSON.stringify(it), score: it.score, metadata: it.metadata });
     }
-    return { matchQuality: String(r?.match_quality ?? "unknown"), agentHint: String(r?.agent_hint ?? ""), hits, raw: r };
+    return { matchQuality: String(r?.match_quality ?? "unknown").toLowerCase(), agentHint: String(r?.agent_hint ?? ""), hits, tokenSavings: r?.token_savings, raw: r };
   }
 
   // ---- conversations and traces -----------------------------------------------
   async conversationCreate(title: string, metadata: Record<string, unknown> = {}): Promise<string> {
     const r = await this.call<any>("conversation_create", { title, agent_id: this.agentId, metadata });
-    return String(r?.conversation_id ?? r?.id ?? r);
+    const inner = typeof r?.result === "string" ? JSON.parse(r.result) : r?.result ?? r;
+    const id = inner?.conversation_id ?? inner?.id ?? inner?.conversation?.id;
+    if (!id) throw new Error(`conversation_create returned no id: ${JSON.stringify(r).slice(0, 300)}`);
+    return String(id);
   }
 
   async conversationAddMessage(conversationId: string, input: string, output: string, extra: { reasoning?: string; plan?: string[]; metadata?: Record<string, unknown> } = {}) {
