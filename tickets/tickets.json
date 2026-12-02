@@ -1,0 +1,509 @@
+{
+  "_note": "GENERATED synthetic incident tickets for the MemorySRE demo. Not real incidents.",
+  "tickets": [
+    {
+      "id": "INC-1001",
+      "opened_at": "2026-11-01T00:35:49.401Z",
+      "service": "payments",
+      "title": "Checkout 502s spiking",
+      "symptom": "gateway shows 502s, payments error rate climbing",
+      "fault_class": "pool_exhausted",
+      "inject": {
+        "service": "payments",
+        "name": "pool_exhausted"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1002",
+      "opened_at": "2026-11-01T19:59:13.530Z",
+      "service": "checkout",
+      "title": "TypeError in checkout",
+      "symptom": "checkout is hard down, 100% errors",
+      "fault_class": "bad_deploy",
+      "inject": {
+        "service": "checkout",
+        "name": "bad_deploy"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1003",
+      "opened_at": "2026-11-02T14:52:11.616Z",
+      "service": "payments",
+      "title": "Slow payments",
+      "symptom": "checkout requests hang then fail with 504",
+      "fault_class": "upstream_latency",
+      "inject": {
+        "service": "payments",
+        "name": "upstream_latency"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1004",
+      "opened_at": "2026-11-03T09:59:50.543Z",
+      "service": "checkout",
+      "title": "Checkout logs stopped",
+      "symptom": "checkout stopped emitting logs and dashboards went blank",
+      "fault_class": "disk_full",
+      "inject": {
+        "service": "checkout",
+        "name": "disk_full"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1005",
+      "opened_at": "2026-11-04T04:59:33.936Z",
+      "service": "checkout",
+      "title": "Total mismatch errors",
+      "symptom": "checkout failing with price mismatch between order and charge",
+      "fault_class": "cache_stale",
+      "inject": {
+        "service": "checkout",
+        "name": "cache_stale"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1006",
+      "opened_at": "2026-11-04T23:01:48.912Z",
+      "service": "payments",
+      "title": "Checkout 502s spiking",
+      "symptom": "customers can add to cart but payment never completes",
+      "fault_class": "pool_exhausted",
+      "inject": {
+        "service": "payments",
+        "name": "pool_exhausted"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1007",
+      "opened_at": "2026-11-05T18:55:26.448Z",
+      "service": "checkout",
+      "title": "TypeError in checkout",
+      "symptom": "gateway reports upstream 500 TypeError from checkout",
+      "fault_class": "bad_deploy",
+      "inject": {
+        "service": "checkout",
+        "name": "bad_deploy"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1008",
+      "opened_at": "2026-11-06T13:03:49.366Z",
+      "service": "payments",
+      "title": "Gateway 504s",
+      "symptom": "gateway timing out at 2s on every checkout",
+      "fault_class": "upstream_latency",
+      "inject": {
+        "service": "payments",
+        "name": "upstream_latency"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1009",
+      "opened_at": "2026-11-07T08:12:14.035Z",
+      "service": "checkout",
+      "title": "ENOSPC on checkout host",
+      "symptom": "checkout stopped emitting logs and dashboards went blank",
+      "fault_class": "disk_full",
+      "inject": {
+        "service": "checkout",
+        "name": "disk_full"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1010",
+      "opened_at": "2026-11-08T03:48:09.837Z",
+      "service": "checkout",
+      "title": "Total mismatch errors",
+      "symptom": "customers see 'total mismatch' errors on checkout",
+      "fault_class": "cache_stale",
+      "inject": {
+        "service": "checkout",
+        "name": "cache_stale"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1011",
+      "opened_at": "2026-11-08T22:42:59.357Z",
+      "service": "payments",
+      "title": "Orders failing at payment step",
+      "symptom": "customers can add to cart but payment never completes",
+      "fault_class": "pool_exhausted",
+      "inject": {
+        "service": "payments",
+        "name": "pool_exhausted"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1012",
+      "opened_at": "2026-11-09T17:49:03.433Z",
+      "service": "checkout",
+      "title": "TypeError in checkout",
+      "symptom": "gateway reports upstream 500 TypeError from checkout",
+      "fault_class": "bad_deploy",
+      "inject": {
+        "service": "checkout",
+        "name": "bad_deploy"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1013",
+      "opened_at": "2026-11-10T12:02:10.312Z",
+      "service": "payments",
+      "title": "Gateway 504s",
+      "symptom": "checkout requests hang then fail with 504",
+      "fault_class": "upstream_latency",
+      "inject": {
+        "service": "payments",
+        "name": "upstream_latency"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1014",
+      "opened_at": "2026-11-11T07:39:31.876Z",
+      "service": "checkout",
+      "title": "No logs from checkout",
+      "symptom": "checkout stopped emitting logs and dashboards went blank",
+      "fault_class": "disk_full",
+      "inject": {
+        "service": "checkout",
+        "name": "disk_full"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1015",
+      "opened_at": "2026-11-12T02:47:24.669Z",
+      "service": "checkout",
+      "title": "Total mismatch errors",
+      "symptom": "sku-2 orders fail with total mismatch",
+      "fault_class": "cache_stale",
+      "inject": {
+        "service": "checkout",
+        "name": "cache_stale"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1016",
+      "opened_at": "2026-11-12T21:12:02.028Z",
+      "service": "payments",
+      "title": "Payments returning 503",
+      "symptom": "gateway shows 502s, payments error rate climbing",
+      "fault_class": "pool_exhausted",
+      "inject": {
+        "service": "payments",
+        "name": "pool_exhausted"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1017",
+      "opened_at": "2026-11-13T16:24:54.428Z",
+      "service": "checkout",
+      "title": "Every checkout request returns 500",
+      "symptom": "gateway reports upstream 500 TypeError from checkout",
+      "fault_class": "bad_deploy",
+      "inject": {
+        "service": "checkout",
+        "name": "bad_deploy"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1018",
+      "opened_at": "2026-11-14T11:36:02.848Z",
+      "service": "payments",
+      "title": "Gateway 504s",
+      "symptom": "payments p95 latency is way above SLO",
+      "fault_class": "upstream_latency",
+      "inject": {
+        "service": "payments",
+        "name": "upstream_latency"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1019",
+      "opened_at": "2026-11-15T06:35:12.728Z",
+      "service": "checkout",
+      "title": "No logs from checkout",
+      "symptom": "log volume alerts firing for checkout",
+      "fault_class": "disk_full",
+      "inject": {
+        "service": "checkout",
+        "name": "disk_full"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1020",
+      "opened_at": "2026-11-16T01:14:14.490Z",
+      "service": "checkout",
+      "title": "Total mismatch errors",
+      "symptom": "checkout failing with price mismatch between order and charge",
+      "fault_class": "cache_stale",
+      "inject": {
+        "service": "checkout",
+        "name": "cache_stale"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1021",
+      "opened_at": "2026-11-16T20:27:16.937Z",
+      "service": "payments",
+      "title": "Checkout 502s spiking",
+      "symptom": "gateway shows 502s, payments error rate climbing",
+      "fault_class": "pool_exhausted",
+      "inject": {
+        "service": "payments",
+        "name": "pool_exhausted"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1022",
+      "opened_at": "2026-11-17T15:04:46.731Z",
+      "service": "checkout",
+      "title": "TypeError in checkout",
+      "symptom": "all checkout calls fail with 500 since about 20 minutes ago",
+      "fault_class": "bad_deploy",
+      "inject": {
+        "service": "checkout",
+        "name": "bad_deploy"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1023",
+      "opened_at": "2026-11-18T10:07:14.345Z",
+      "service": "payments",
+      "title": "Slow payments",
+      "symptom": "gateway timing out at 2s on every checkout",
+      "fault_class": "upstream_latency",
+      "inject": {
+        "service": "payments",
+        "name": "upstream_latency"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1024",
+      "opened_at": "2026-11-19T05:37:03.248Z",
+      "service": "checkout",
+      "title": "ENOSPC on checkout host",
+      "symptom": "checkout stopped emitting logs and dashboards went blank",
+      "fault_class": "disk_full",
+      "inject": {
+        "service": "checkout",
+        "name": "disk_full"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1025",
+      "opened_at": "2026-11-20T00:28:49.557Z",
+      "service": "checkout",
+      "title": "Orders charged wrong amount",
+      "symptom": "checkout failing with price mismatch between order and charge",
+      "fault_class": "cache_stale",
+      "inject": {
+        "service": "checkout",
+        "name": "cache_stale"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1026",
+      "opened_at": "2026-11-20T19:13:53.869Z",
+      "service": "payments",
+      "title": "Checkout 502s spiking",
+      "symptom": "gateway shows 502s, payments error rate climbing",
+      "fault_class": "pool_exhausted",
+      "inject": {
+        "service": "payments",
+        "name": "pool_exhausted"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1027",
+      "opened_at": "2026-11-21T14:00:01.300Z",
+      "service": "checkout",
+      "title": "Every checkout request returns 500",
+      "symptom": "gateway reports upstream 500 TypeError from checkout",
+      "fault_class": "bad_deploy",
+      "inject": {
+        "service": "checkout",
+        "name": "bad_deploy"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1028",
+      "opened_at": "2026-11-22T09:45:58.784Z",
+      "service": "payments",
+      "title": "Gateway 504s",
+      "symptom": "gateway timing out at 2s on every checkout",
+      "fault_class": "upstream_latency",
+      "inject": {
+        "service": "payments",
+        "name": "upstream_latency"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1029",
+      "opened_at": "2026-11-23T04:30:33.402Z",
+      "service": "checkout",
+      "title": "Checkout logs stopped",
+      "symptom": "checkout stopped emitting logs and dashboards went blank",
+      "fault_class": "disk_full",
+      "inject": {
+        "service": "checkout",
+        "name": "disk_full"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1030",
+      "opened_at": "2026-11-23T23:50:36.553Z",
+      "service": "checkout",
+      "title": "Total mismatch errors",
+      "symptom": "checkout failing with price mismatch between order and charge",
+      "fault_class": "cache_stale",
+      "inject": {
+        "service": "checkout",
+        "name": "cache_stale"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1031",
+      "opened_at": "2026-11-24T18:52:32.390Z",
+      "service": "checkout",
+      "title": "Orders failing at payment step",
+      "symptom": "gateway shows 502s, payments error rate climbing (different service than last time)",
+      "fault_class": "pool_exhausted",
+      "inject": {
+        "service": "checkout",
+        "name": "pool_exhausted"
+      },
+      "variant": true,
+      "generated": true
+    },
+    {
+      "id": "INC-1032",
+      "opened_at": "2026-11-25T13:10:26.995Z",
+      "service": "checkout",
+      "title": "TypeError in checkout",
+      "symptom": "all checkout calls fail with 500 since about 20 minutes ago",
+      "fault_class": "bad_deploy",
+      "inject": {
+        "service": "checkout",
+        "name": "bad_deploy"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1033",
+      "opened_at": "2026-11-26T08:13:17.113Z",
+      "service": "payments",
+      "title": "Gateway 504s",
+      "symptom": "payments p95 latency is way above SLO",
+      "fault_class": "upstream_latency",
+      "inject": {
+        "service": "payments",
+        "name": "upstream_latency"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1034",
+      "opened_at": "2026-11-27T03:21:50.538Z",
+      "service": "checkout",
+      "title": "Checkout logs stopped",
+      "symptom": "log volume alerts firing for checkout",
+      "fault_class": "disk_full",
+      "inject": {
+        "service": "checkout",
+        "name": "disk_full"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1035",
+      "opened_at": "2026-11-27T22:06:30.029Z",
+      "service": "checkout",
+      "title": "Checkout 500 total mismatch",
+      "symptom": "customers see 'total mismatch' errors on checkout",
+      "fault_class": "cache_stale",
+      "inject": {
+        "service": "checkout",
+        "name": "cache_stale"
+      },
+      "variant": false,
+      "generated": true
+    },
+    {
+      "id": "INC-1036",
+      "opened_at": "2026-11-28T17:35:34.461Z",
+      "service": "payments",
+      "title": "Orders failing at payment step",
+      "symptom": "customers can add to cart but payment never completes",
+      "fault_class": "pool_exhausted",
+      "inject": {
+        "service": "payments",
+        "name": "pool_exhausted"
+      },
+      "variant": false,
+      "generated": true
+    }
+  ]
+}

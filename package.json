@@ -1,0 +1,33 @@
+{
+  "name": "memorysre",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Never solve it twice: an SRE assistant for Claude Code/Cursor with tiered team memory on Meko",
+  "scripts": {
+    "demo:up": "docker compose -f demo-app/docker-compose.yml up -d --build",
+    "demo:down": "docker compose -f demo-app/docker-compose.yml down -v",
+    "demo:load": "node demo-app/load.js",
+    "fault": "node demo-app/fault.js",
+    "tickets:gen": "tsx src/tickets/generate.ts",
+    "investigate": "tsx src/agent/cli.ts",
+    "mcp": "tsx src/mcp/server.ts",
+    "eval": "tsx src/eval/run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

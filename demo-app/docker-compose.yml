@@ -1,0 +1,33 @@
+name: memorysre
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: memorysre
+      POSTGRES_PASSWORD: memorysre
+      POSTGRES_DB: memorysre
+    ports: ["5433:5432"]
+    volumes:
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U memorysre"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  gateway:
+    build: ./services
+    environment: { ROLE: gateway, PORT: "8080", VERSION: "2.4.1", UPSTREAM: "http://checkout:8080", LOG_DIR: /logs }
+    ports: ["8081:8080"]
+    volumes: ["../logs:/logs"]
+    depends_on: [checkout]
+  checkout:
+    build: ./services
+    environment: { ROLE: checkout, PORT: "8080", VERSION: "5.12.0", UPSTREAM: "http://payments:8080", LOG_DIR: /logs }
+    ports: ["8082:8080"]
+    volumes: ["../logs:/logs"]
+    depends_on: [payments]
+  payments:
+    build: ./services
+    environment: { ROLE: payments, PORT: "8080", VERSION: "3.8.2", LOG_DIR: /logs }
+    ports: ["8083:8080"]
+    volumes: ["../logs:/logs"]
