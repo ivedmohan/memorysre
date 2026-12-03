@@ -1,0 +1,144 @@
+{
+  "id": "INC-1001-tiered-mx7xbj8f",
+  "ticketId": "INC-1001",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "checkout is failing for about a third of customers with 502",
+  "startedAt": "2026-12-03T19:04:15.903Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "log_search",
+      "ms": 17,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 12,
+      "args": {
+        "service": "gateway"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 11,
+      "args": {
+        "service": "payments"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 11,
+      "args": {
+        "service": "checkout"
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 13,
+      "args": {
+        "sql": "SELECT name, owner_team, port, upstreams, slo_availability, slo_p95_ms FROM service_catalog"
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 6303,
+      "args": {
+        "symptom": "checkout failing for ~1/3 of customers with 502"
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 10,
+      "args": {
+        "service": "payments",
+        "limit": 3
+      }
+    }
+  ],
+  "tokens": {
+    "input": 21113,
+    "output": 3236,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 10,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "1c3b2d5a24e2493ebf9fee03e5c0446e",
+  "recall": {
+    "outcome": "miss",
+    "evidence": [
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":1509,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":5809,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":8689,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 1,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 1280,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 553,
+        "chars": 0
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 58,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 210,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments Postgres connection pool is full (5 of 5 in use). GET /charge fails right away with 503 'timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)'. Checkout passes the 503 up as a 502, and the gateway returns that 502 to customers. Gateway and checkout pools are at 0 of 5, so this is a single failure in payments being passed up the chain. Payments has not been deployed in about 7 days (3.8.2, idempotency keys), so this is most likely too much load for a 5-connection pool or a slow connection leak, not a fresh deploy. I can't confirm which yet.",
+    "fix": "Restart payments to release the held connections, and raise the payments pg pool size above 5 (for example, to 20). Then check pool checkout/release in the 3.8.2 /charge idempotency code path for leaked connections. If saturation returns after the restart, it's a leak, and you should roll payments back to 3.8.1.",
+    "confidence": 0.8,
+    "verification": "Metrics: payments pool 5/5 saturated, gateway and checkout 0/5; payments p50 1ms (failing right away); the same 7 errors out of 13 requests at every hop. Logs: all 21 errors in 15 minutes are 7 identical chains that start with payments 503 'connection pool exhausted (5/5 in use)', then checkout 502, then gateway 502. Deploys: nothing in the last 60 minutes; the last payments deploy was 3.8.2, 10129 minutes ago.",
+    "reusedMemory": false
+  },
+  "error": "Error: meko conversation_add_message: 2 validation errors for call[conversation_add_message]\nplan.list[str]\n  Input should be a valid list [type=list_type, input_value='[\"log_search\",\"metrics_q...ists\",\"deploy_history\"]', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/list_type\nplan.none\n  Input should be None [type=none_required, input_value='[\"log_search\",\"metrics_q...ists\",\"deploy_history\"]', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/none_required",
+  "finishedAt": "2026-12-03T19:04:47.572Z",
+  "ms": 31668
+}

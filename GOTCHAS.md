@@ -14,7 +14,7 @@ Non-obvious things hit while building. Add to this list; never delete.
 
 ### Measured on 2026-12-03 (probe against the real datapack)
 - **Every tool needs `conversation_id`**, even `datapack_list`. The client opens one conversation per process and injects it.
-- `metadata` and `plan` must be JSON **strings**, not objects. The client stringifies them.
+- `metadata` must be a JSON **string**, not an object. `plan` on conversation_add_message must stay a real **list** (stringifying it fails pydantic validation: `plan.list[str] Input should be a valid list`). The client stringifies metadata only.
 - Tool output arrives as `structuredContent = {"result": "<json string>"}`. The client unwraps it.
 - `memory_search` returns every memory in the datapack regardless of `agent_id`; hits carry `metadata`, `score`, `raw_similarity_score`, `agent_id`, `run_id`. Score for a near-verbatim query was 0.51, paraphrase 0.48. `match_quality` is lowercase (`mid`).
 - **`memory_promote` evicts the memory from the private store** and inserts it into the shared knowledge base (Learnings). After promotion it no longer appears in `memory_search`; `knowledgebase_search` returns it as a chunk with `metadata_filters.source = "memory"`, `memory_id`, `agent_id` and a `rerank_score` (0.999 for the same text). That is why T2 reads the knowledge base. `context_search`'s `knowledge_base` bucket came back empty for the same query, so do not rely on it for T2.

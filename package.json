@@ -11,6 +11,9 @@
     "fault": "node demo-app/fault.js",
     "tickets:gen": "tsx src/tickets/generate.ts",
     "investigate": "tsx src/agent/cli.ts",
+    "approve": "tsx src/memory/approve-cli.ts",
+    "recall": "tsx src/memory/recall-cli.ts",
+    "meko:status": "tsx src/meko/status.ts",
     "mcp": "tsx src/mcp/server.ts",
     "eval": "tsx src/eval/run.ts",
     "typecheck": "tsc --noEmit"

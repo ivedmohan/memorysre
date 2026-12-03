@@ -51,9 +51,8 @@ export class Meko {
       this.defaultConversationId ??= await this.conversationCreate(`memorysre session ${this.agentId} ${new Date().toISOString()}`, { kind: "session", engineer: this.agentId });
       args = { ...args, conversation_id: this.defaultConversationId };
     }
-    // Meko wants metadata (and plan) as JSON strings, not objects.
+    // Meko wants metadata as a JSON string, but plan as a real list (measured 2026-12-04).
     if (args.metadata && typeof args.metadata === "object") args = { ...args, metadata: JSON.stringify(args.metadata) };
-    if (Array.isArray(args.plan)) args = { ...args, plan: JSON.stringify(args.plan) };
     const payload = { ...args, ...(this.datapackId ? { datapack_id: this.datapackId } : {}) };
     const res = (await this.client.callTool({ name, arguments: payload })) as ToolResult;
     const text = (res.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n");
