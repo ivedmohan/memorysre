@@ -1,0 +1,160 @@
+{
+  "id": "INC-1006-tiered-r1-tiered-mx7yfsqk",
+  "ticketId": "INC-1006-tiered-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "tiered",
+  "question": "customers can add to cart but payment never completes",
+  "startedAt": "2026-12-03T19:35:34.460Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 18,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 17,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 17,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 9057,
+      "args": {
+        "symptom": "customers can add to cart but payment never completes"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "contains": "reading 'payments'",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 40417,
+    "output": 4368,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "813e09c3efd8436fa094a3d3eeb371d0",
+  "recall": {
+    "outcome": "miss",
+    "evidence": [
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":1540,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":5840,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":8720,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 537,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 2,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 678,
+        "chars": 4324
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 8,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 210,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments service has run out of Postgres connections: all 5 of 5 are in use. /charge requests either fail fast with \"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\", which returns 503, or wait until payments p95 reaches 2520ms. That is longer than the 2000ms upstream timeout, so checkout returns 502/504 and the gateway passes them on. Gateway and checkout both show 365/517 errors, and the payments pool is the only saturated resource. Separately, checkout 5.12.0 throws \"TypeError: Cannot read properties of undefined (reading 'payments')\" when the config.payments block is missing. That matched 96 times, the same 96 requests that never reached payments (517 vs 421). There is also an unrelated pricing bug: charges come out 500 below the catalog price.",
+    "fix": "Right now: raise the payments DB pool max above 5 and restart payments to release the held connections. Then fix or roll back checkout 5.12.0: add the missing config.payments block to checkout's live config, or roll checkout back to 5.11.4. That stops the 96 instant 500s. Separately, open a ticket for the price mismatch (charged 1499 vs catalog 1999).",
+    "confidence": 0.7,
+    "verification": "metrics_query (via specialists): payments pool 5/5 full, p95 2520ms, 77/421 errors. Checkout and gateway pools are 0/5, with 365/517 errors that come up from payments. Logs: payments \"connection pool exhausted (5/5 in use)\" leads to checkout 502, then gateway 502, plus \"upstream timeout after 2000ms\". log_search on checkout for \"reading 'payments'\" matched 96 TypeErrors on version 5.12.0, equal to the 517-421 requests that never reached payments.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:36:14.119Z",
+  "ms": 39659
+}

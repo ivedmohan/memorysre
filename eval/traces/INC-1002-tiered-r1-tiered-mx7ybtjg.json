@@ -1,0 +1,177 @@
+{
+  "id": "INC-1002-tiered-r1-tiered-mx7ybtjg",
+  "ticketId": "INC-1002-tiered-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "checkout is hard down, 100% errors",
+  "startedAt": "2026-12-03T19:32:28.876Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 18,
+      "args": {}
+    },
+    {
+      "name": "metrics_query",
+      "ms": 16,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 16,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 17,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 15
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8562,
+      "args": {
+        "symptom": "checkout reported hard down with 100% errors; metrics show gateway/checkout 71.2% errors, p95 ~2000ms, payments 18.8% errors p99 2527ms, all pools 0/5"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 30,
+        "limit": 50
+      }
+    }
+  ],
+  "tokens": {
+    "input": 53197,
+    "output": 4754,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "18e32039f83448258d8674edf7d18cef",
+  "recall": {
+    "outcome": "weak",
+    "tier": "T2",
+    "evidence": [
+      {
+        "tier": "T2",
+        "score": 0.5749136587194456,
+        "text": "INCIDENT FIX for payments (pool_exhausted)\nSymptom: gateway shows 502s, payments error rate climbing\nRoot cause: The payments service has used up its Postgres connection pool (5/5 in use). Its GET /charge requests return 503 (\"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\") or hang until checkout's 2000ms upstream timeout. Checkout turns these into 502s and gateway passes them on, so gateway and checkout both show a 70.5% error rate. No deploy happened in the last 60 minutes.\nFix: Restart payments to free the held connections. Then raise payments' DB pool size above 5 and look into why connections are held for so long (slow queries or a downstream dependency, p99 about 2527ms). Separately, follow up on the checkout 5.12.0 config.payments TypeError and the price mismatch.\nVerified by: metrics_query (via the metrics specialist): payments pool 5/5 in use, payments error rate 18.8% (70/373), payments p99 about 2527ms, gateway and checkout pools 0/5. log_search (via the logs specialist): payments v3.8.2 logged \"connection pool exhausted (5/5 in use)\" in bursts at 19:26:22, 19:29:22 and 19:31:56 (35 errors), and checkout logged \"upstream 503\". deploy_history: no deploys in the last 60 minutes. (confirmed by engineer-a)",
+        "id": "98e55d9f-60c2-40e9-8ccc-d8ddfa266f3a",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "0d97b320-2d30-47ec-b226-65ebf93eb197"
+        }
+      },
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":1537,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":5837,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":8717,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 818,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.575,
+        "outcome": "weak",
+        "ms": 571,
+        "chars": 1266
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 10,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 527,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "bad_deploy",
+    "rootCause": "Checkout 5.12.0 crashes with \"TypeError: Cannot read properties of undefined (reading 'payments')\". This is its new code that reads payment timeouts from the config.payments block, and that block is missing. These requests fail with a 500 in 0-2ms, and gateway passes them on as 502s. This crash is the newest error in checkout's logs (bursts at 19:29:52 and 19:32:28). Three other problems also show up in the same 30-minute window: payments pool exhaustion (\"connection pool exhausted (5/5 in use)\", last seen 19:31:56, but the pool now reads 0/5), checkout 504s from the 2000ms timeout on payments (19:30:09-19:30:31; payments p99 is 2527ms), and price-total mismatches (charged 1499 vs catalog 1999 for sku-1, 4499 vs 4999 for sku-2). The ticket says 100% errors, but metrics show 71.2% (334/469) on gateway and checkout. 5.12.0 was deployed about 1537 minutes ago, not in the last 60 minutes, so the code alone doesn't explain why it fails only in bursts. The config.payments block may be missing or reloading intermittently.",
+    "fix": "Now: either restore or add the config.payments block (payment timeouts) to checkout's config and restart checkout, or roll back checkout from 5.12.0 to 5.11.4. Follow-ups: (1) If payments pool exhaustion comes back, restart payments and raise its DB pool size above 5. (2) Find out why some payments calls take about 2.5s, longer than checkout's 2000ms timeout. (3) Look into the price mismatch, where totals are always 500 below the catalog price. Checkout 5.11.4 raised the price cache TTL from 60s to 300s, so stale cached prices are a suspect, and rolling back to 5.11.4 would keep that change. Clearing checkout's price cache may help.",
+    "confidence": 0.55,
+    "verification": "metrics_query: gateway and checkout at 71.2% errors (334/469), p95 about 2004-2014ms; payments at 18.8% (70/373), p99 2527ms; every pool at 0/5. log_search on checkout errors over 30 minutes: 334 matches, the same as checkout's error count in metrics. The newest entries are the checkout 5.12.0 TypeError reading 'payments' (500 in 0-2ms) at 19:32:28 and 19:29:52. Older entries: upstream 503 from payments pool exhaustion at 19:31:56, price-total mismatches at 19:31:20, and 504s on the 2000ms payments timeout at 19:30:09-19:30:31. deploy_history (deploys specialist): no deploys in the last 60 minutes; checkout 5.12.0 deployed about 1537 minutes ago with the config.payments change. The recalled payments-pool fix was rejected because the payments pool reads 0/5 now.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:33:10.511Z",
+  "ms": 41635
+}

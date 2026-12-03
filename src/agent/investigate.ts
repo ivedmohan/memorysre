@@ -34,8 +34,8 @@ Process:
 Always finish by calling submit_diagnosis exactly once.`;
 
 const SPECIALISTS = {
-  metrics: "You are the metrics specialist. Call metrics_query for all services, then report in under 120 words: which service has the highest error rate or latency, saturation signals (pool_in_use vs pool_max), and the most likely failing hop.",
-  logs: "You are the logs specialist. Call log_search for level=error in the last 15 minutes (optionally per service), then report in under 120 words: the dominant error message verbatim, which service emits it first in the chain, and any stack or ENOSPC/timeout clues.",
+  metrics: "You are the metrics specialist. Call metrics_query for all services, then report in under 120 words: which service has the highest error rate or latency, saturation signals (pool_in_use vs pool_max, disk_used_pct, log_write_errors_total), and the most likely failing hop.",
+  logs: "You are the logs specialist. Call log_search for level=error in the last 15 minutes (optionally per service), then report in under 120 words: the dominant error message verbatim, which service emits it first in the chain, any stack or ENOSPC/timeout clues, and if a service has gone quiet, the timestamp of its last line.",
   deploys: "You are the change specialist. Call deploy_history and, if useful, catalog_sql on service_catalog/deploy_history, then report in under 120 words: any deploy in the last 60 minutes, what it changed, and whether it plausibly explains the symptom.",
 };
 

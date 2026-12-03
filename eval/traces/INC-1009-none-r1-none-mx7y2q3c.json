@@ -1,0 +1,130 @@
+{
+  "id": "INC-1009-none-r1-none-mx7y2q3c",
+  "ticketId": "INC-1009-none-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "none",
+  "question": "checkout stopped emitting logs and dashboards went blank",
+  "startedAt": "2026-12-03T19:25:24.504Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 4,
+      "args": {
+        "service": "gateway"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 6,
+      "args": {
+        "service": "checkout"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 5,
+      "args": {
+        "service": "payments"
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 6,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 14,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history ORDER BY deployed_at DESC LIMIT 10"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 6,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "contains": "ENOSPC",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 9588,
+      "args": {
+        "symptom": "checkout stopped emitting logs and dashboards went blank"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 7,
+      "args": {
+        "contains": "ENOSPC",
+        "sinceMinutes": 30,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "contains": "pool",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    }
+  ],
+  "tokens": {
+    "input": 37690,
+    "output": 4325,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "unknown",
+    "rootCause": "The reported symptom isn't happening right now. Checkout is still writing logs: its latest error is at 19:24:55Z, with 139 errors in the last 15 minutes. Metrics are also arriving (313 requests). The obvious suspect, disk_full, is not active. Every ENOSPC line from 19:09 to 19:23 says \"fault disk_full disabled\" with on:false. So no full log volume is causing blank dashboards. Separately, a real issue is still running. Gateway and checkout both show a 69.3% error rate, from checkout timing out after 2000ms when calling payments (payments p95 ~2520ms). Payments' DB pool exhaustion (\"connection pool exhausted (5/5 in use)\") switches on and off: it was enabled at 19:23:39 and disabled at 19:24:03. Metrics currently show its pools at 0/5. No deploy to any service in the last 60 minutes.",
+    "fix": "1) The blank dashboards look like a problem in the dashboard or metrics pipeline, not in checkout. Check the dashboard's datasource, time range and scraper, and confirm checkout pods are running. Free space on the shared log volume only if df shows it is actually full. 2) For the ongoing checkout errors: if payments logs show disk_full or pool_exhausted switching on again, restart payments to release its pool. Then raise the payments DB pool size above 5 and find out why connections aren't released. If errors continue after that, investigate why payments p95 is above checkout's 2000ms timeout.",
+    "confidence": 0.35,
+    "verification": "log_search contains=ENOSPC returned 5 checkout lines (19:09–19:23), all \"fault disk_full disabled\" with on:false. The logs specialist found the newest checkout error at 19:24:55Z and 139 checkout errors in 15 min. The metrics specialist saw checkout at 313 requests and 69.3% errors, with payments p95 ~2520ms and pools at 0/5. log_search on payments pool lines: pool_exhausted ENABLED at 19:23:39, 503s \"5/5 in use\" at 19:23:39, disabled at 19:24:03. deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:25:54.831Z",
+  "ms": 30327
+}

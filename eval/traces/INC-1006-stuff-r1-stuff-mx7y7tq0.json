@@ -1,0 +1,116 @@
+{
+  "id": "INC-1006-stuff-r1-stuff-mx7y7tq0",
+  "ticketId": "INC-1006-stuff-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "stuff",
+  "question": "customers can add to cart but payment never completes",
+  "startedAt": "2026-12-03T19:29:22.488Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 14,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 7,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 9249,
+      "args": {
+        "symptom": "customers can add to cart but payment never completes"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "level": "warn",
+        "contains": "fault",
+        "sinceMinutes": 10,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "warn",
+        "contains": "fault",
+        "sinceMinutes": 10,
+        "limit": 6
+      }
+    }
+  ],
+  "tokens": {
+    "input": 62624,
+    "output": 4119,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments DB connection pool (v3.8.2) is exhausted: 5 of 5 connections are in use and none are being released. Payments returns 503 on GET /charge with \"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\". Checkout passes this on as a 502, and gateway passes it on as a 502 too. That is why add-to-cart works but payment never completes. The newest payments fault event is \"fault pool_exhausted ENABLED\" at 19:29:22.216, and nothing after it says the fault was disabled, so it is still on. This matches the past payments pool_exhausted incident. There were no deploys in the last 60 minutes. Separate problems that come and go: payments upstream_latency (~2.5s against the 2000ms timeout; it was disabled at 19:28:18), the checkout 5.12.0 config.payments TypeError (disabled at 19:27:23), and the checkout cache_stale price mismatch (disabled at 19:29:22).",
+    "fix": "Restart payments to free the leaked DB connections. Then raise the payments DB pool max above 5. Find the code path that doesn't release connections (one possible lead, not confirmed: the idempotency keys added on /charge in 3.8.2). After that, look at the separate problems that come and go: payments latency past the 2000ms gateway/checkout timeout, the missing config.payments in checkout 5.12.0, and the checkout price cache TTL.",
+    "confidence": 0.85,
+    "verification": "Metrics: payments pool 5/5 in use, gateway and checkout pools 0/5. Gateway and checkout error rate 70.3% (279/397), payments 19.4% (63/325), payments p95/p99 about 2.52s. Logs: payments v3.8.2 \"GET /charge 503 ... connection pool exhausted (5/5 in use)\" in bursts at 19:23:39, 19:26:22 and 19:29:22, passed on as checkout 502 and then gateway 502. log_search (payments, warn, fault, 10 min): newest line is \"fault pool_exhausted ENABLED\" at 19:29:22.216 with no later disabled; upstream_latency was disabled at 19:28:18.971. Deploy history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:29:52.739Z",
+  "ms": 30251
+}

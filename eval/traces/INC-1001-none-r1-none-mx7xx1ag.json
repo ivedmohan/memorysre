@@ -1,0 +1,102 @@
+{
+  "id": "INC-1001-none-r1-none-mx7xx1ag",
+  "ticketId": "INC-1001-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "gateway shows 502s, payments error rate climbing",
+  "startedAt": "2026-12-03T19:20:59.080Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 13,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 8,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 14,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 14,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 9036,
+      "args": {
+        "symptom": "gateway shows 502s, payments error rate climbing"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 4,
+      "args": {
+        "service": "payments"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 33773,
+    "output": 3471,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments Postgres connection pool is full (5/5 in use). New /charge requests either fail right away with 503 (\"connection pool exhausted (5/5 in use)\") or wait in the queue past the 2000ms upstream timeout. Checkout passes these on as 502 (or times out), and the gateway turns them into 502/504. No deploys landed in the last 60 minutes, so this is a capacity or held-connection problem, not a bad release.",
+    "fix": "Restart payments to release the held connections. Then raise the payments pool max above 5 (for example to 20, within what Postgres allows) and redeploy the config. Check Postgres pg_stat_activity for long-running or idle-in-transaction sessions from payments that are holding connections. Separately, look into checkout's 'reading payments' TypeError and the 1499-vs-1999 price mismatch, which point to a config or cache problem in checkout.",
+    "confidence": 0.85,
+    "verification": "metrics_query(payments): pool_in_use=5/pool_max=5, error_rate=0.232 (42/181), p95=2519ms, p99=2522ms. Gateway and checkout show 69.1% errors with 0/5 pool use. Logs: payments returns 'timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)' as GET /charge 503, first seen at 19:09:26. Checkout passes it on as 'upstream 503', and the gateway as 'upstream 502: upstream 503'. deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:21:25.569Z",
+  "ms": 26489
+}

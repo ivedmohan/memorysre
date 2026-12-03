@@ -1,0 +1,121 @@
+{
+  "id": "INC-1003-stuff-r1-stuff-mx7y5smo",
+  "ticketId": "INC-1003-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "checkout requests hang then fail with 504",
+  "startedAt": "2026-12-03T19:27:47.760Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 6,
+      "args": {
+        "service": "payments"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 6,
+      "args": {
+        "service": "checkout"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 7,
+      "args": {
+        "service": "gateway"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 16,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 9837,
+      "args": {
+        "symptom": "checkout requests hang then fail with 504 at gateway"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "warn",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    }
+  ],
+  "tokens": {
+    "input": 41829,
+    "output": 4339,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "Payments is responding in about 2.5 s, which is past the 2000 ms client timeout. Its p95/p99 is 2520/2526 ms. Checkout's calls to payments time out (\"upstream timeout after 2000ms calling http://payments:8080\"), so checkout's own response runs past gateway's 2000 ms timeout to checkout, and gateway returns 504. The newest payments warn, at 19:27:23, shows \"fault upstream_latency ENABLED: Upstream responds after 2.5s, past the 2s client timeout\". That matches the 504 burst at 19:27:25–19:27:47. An earlier burst at 19:24:43–19:24:55 followed the ENABLED event at 19:24:31. This is not the past pool_exhausted incident: every pool is at 0/5 now, and pool_exhausted was disabled at 19:26:49. It is also not the checkout 5.12.0 TypeError incident, which shows up as fast 500/502s, not 504s. No deploys in the last 60 minutes.",
+    "fix": "Find out what is making payments slow and fix it. Payments responds after 2.5 s even though its DB pool is idle, so check its downstream/DB call latency. Restart payments if the latency doesn't clear. As a short-term fix while that's done, raise checkout's payments call timeout and gateway's upstream timeout (2000 ms, set in gateway 2.4.1) above payments' p99 (2526 ms), for example to 3000 ms. Afterwards, look at the separate problems that come and go: payments pool_exhausted bursts, the checkout config.payments TypeError, and the price mismatches.",
+    "confidence": 0.85,
+    "verification": "metrics: payments p95/p99 2520/2526 ms. Gateway/checkout are at about 2004–2017 ms, so they stop at the ~2 s timeout. Gateway/checkout error rate 72% (260/361), payments 19.4% (56/289), all pools 0/5. Logs: checkout \"upstream timeout after 2000ms calling http://payments:8080\", then gateway 504 \"upstream timeout after 2000ms calling http://checkout:8080\" at 19:24:43–19:24:55 and 19:27:25–19:27:47. Payments warn log: upstream_latency ENABLED at 19:27:23 (newest), 19:24:31 and 19:21:51. deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:28:18.966Z",
+  "ms": 31206
+}

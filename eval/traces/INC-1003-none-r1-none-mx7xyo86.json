@@ -1,0 +1,112 @@
+{
+  "id": "INC-1003-none-r1-none-mx7xyo86",
+  "ticketId": "INC-1003-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "checkout requests hang then fail with 504",
+  "startedAt": "2026-12-03T19:22:15.462Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 10,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8712,
+      "args": {
+        "symptom": "checkout requests hang then fail with 504"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "contains": "pool",
+        "sinceMinutes": 30,
+        "limit": 20
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 3,
+      "args": {
+        "service": "payments"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 38475,
+    "output": 4196,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "Payments is answering slowly: its p95 is 2520 ms and p99 is 2526 ms. That is longer than the 2000 ms timeouts upstream. Checkout logs \"upstream timeout after 2000ms calling http://payments:8080\", and gateway then logs the same timeout calling checkout, which becomes the 504. Gateway and checkout both show a 72.2% error rate. The payments pool-exhaustion bursts (19:09, 19:12, 19:20:58) are a separate, intermittent problem. They fail fast with 503s in 0–1 ms instead of hanging. The pool_exhausted fault was logged as disabled at 19:21:25, and the pool now shows 0/5 in use, so pool exhaustion does not explain the current hang-then-504.",
+    "fix": "Restart the payments service (3.8.2) to clear the slow request path, then check that payments p95 drops below 2000 ms. If it stays slow, look at payments' Postgres query latency (slow or locked queries) and the pg driver bump from 4+ days ago. Separately, confirm that checkout 5.12.0's new config.payments block exists in prod: it crashed with \"Cannot read properties of undefined (reading 'payments')\". If the block is missing, roll checkout back to the previous version.",
+    "confidence": 0.55,
+    "verification": "metrics_query(payments): latency_p95_ms=2520, p99=2526, error_rate=0.218, pool_in_use=0/5. Logs report: checkout logs \"upstream timeout after 2000ms calling http://payments:8080\". log_search(payments, \"pool\"): pool-exhaustion errors are fast 503s (latency_ms 0–1), and the fault was toggled off at 19:21:25, so they don't explain the hang. deploy_history: no deploys in the last 60 min.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:22:45.120Z",
+  "ms": 29658
+}

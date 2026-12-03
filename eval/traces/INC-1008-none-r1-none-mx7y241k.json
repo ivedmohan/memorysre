@@ -1,0 +1,127 @@
+{
+  "id": "INC-1008-none-r1-none-mx7y241k",
+  "ticketId": "INC-1008-none-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "none",
+  "question": "gateway timing out at 2s on every checkout",
+  "startedAt": "2026-12-03T19:24:55.928Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 7,
+      "args": {
+        "service": "gateway"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 7,
+      "args": {
+        "service": "payments"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 7,
+      "args": {
+        "service": "checkout"
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 16,
+      "args": {
+        "sql": "SELECT name, owner_team, port, upstreams, slo_p95_ms FROM service_catalog WHERE name IN ('gateway','checkout','payments')"
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 17,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 11135,
+      "args": {
+        "symptom": "gateway timing out at 2s on every checkout"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 30,
+        "limit": 20
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    }
+  ],
+  "tokens": {
+    "input": 37142,
+    "output": 3692,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "Payments (v3.8.2) has answered /charge in about 2.5s since 19:24:31Z. At that time it logged the warning \"fault upstream_latency ENABLED: Upstream responds after 2.5s, past the 2s client timeout\". Checkout times out after 2000ms calling payments, and the gateway times out after 2000ms calling checkout. So every checkout fails at the gateway at 2s, even though payments eventually returns 200. The earlier pool exhaustion (5/5 in use, last at 19:23:39) was turned off at 19:24:03, and pools now show 0 of 5 in use, so it is not the current cause. There have been no deploys to any service in the last day or more. The newest payments deploy, 3.8.2, was about 10149 minutes ago.",
+    "fix": "Turn off the upstream_latency fault on payments, or restart the payments container if that clears it. Then confirm /charge latency drops back below 2s. Separately, check that config.payments is set in checkout 5.12.0, because of a TypeError logged at 19:24:03.",
+    "confidence": 0.9,
+    "verification": "Payments log_search: a warning at 19:24:31.844Z says \"fault upstream_latency ENABLED ... 2.5s, past the 2s client timeout\". Every /charge after it returns 200 in 2508–2527ms. Metrics show payments p95/p99 at 2520/2526ms, checkout p99 at 2017ms, gateway p99 at 2008ms, and every pool at 0/5. Logs show the gateway and checkout each timing out after 2000ms on the next hop. Payments deploy_history shows no recent deploy (newest is 3.8.2, about 10149 minutes ago).",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:25:24.109Z",
+  "ms": 28181
+}

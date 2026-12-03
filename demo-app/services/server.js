@@ -23,6 +23,7 @@ const FAULTS = {
   cache_stale: "Price cache returns stale entries, totals mismatch upstream",
 };
 const active = new Set();
+let logWriteErrors = 0; // emulated node-exporter style counters; disk_used_pct is 100 while disk_full is active
 
 // ---- metrics ----------------------------------------------------------------
 const metrics = { requests: 0, errors: 0, latencies: [], since: Date.now() };
@@ -40,6 +41,7 @@ function log(level, msg, extra = {}) {
   const line = JSON.stringify({ ts: new Date().toISOString(), service: ROLE, version: VERSION, level, msg, ...extra });
   if (active.has("disk_full") && level !== "fatal") {
     // writes fail; emulate ENOSPC by writing an error line to stderr only
+    logWriteErrors++;
     process.stderr.write(JSON.stringify({ ts: new Date().toISOString(), service: ROLE, level: "error", msg: "write failed: ENOSPC: no space left on device, write", path: path.join(LOG_DIR, `${ROLE}.log`) }) + "\n");
     return;
   }
@@ -106,7 +108,8 @@ async function handle(req, res) {
     on ? active.add(name) : active.delete(name);
     if (name === "pool_exhausted" && !on) poolInUse = 0;
     if (name === "cache_stale" && !on) cache.clear();
-    log("warn", `fault ${name} ${on ? "ENABLED" : "disabled"}: ${FAULTS[name]}`, { fault: name, on });
+    // Never write the toggle to the service log: the agent must find the fault from symptoms, not from a line that names it.
+    process.stderr.write(JSON.stringify({ ts: new Date().toISOString(), service: ROLE, admin: `fault ${name} ${on ? "on" : "off"}` }) + "\n");
     res.writeHead(200, { "content-type": "application/json" });
     return res.end(JSON.stringify({ role: ROLE, active: [...active] }));
   }
@@ -118,7 +121,9 @@ async function handle(req, res) {
       requests_total: metrics.requests, errors_total: metrics.errors,
       error_rate: metrics.requests ? +(metrics.errors / metrics.requests).toFixed(3) : 0,
       latency_p50_ms: pct(l, 0.5), latency_p95_ms: pct(l, 0.95), latency_p99_ms: pct(l, 0.99),
-      pool_in_use: poolInUse, pool_max: POOL_MAX, active_faults: [...active],
+      pool_in_use: poolInUse, pool_max: POOL_MAX,
+      disk_used_pct: active.has("disk_full") ? 100 : 41, log_write_errors_total: logWriteErrors,
+      active_faults: [...active],
     }));
   }
   if (url.pathname === "/healthz") { res.writeHead(200); return res.end("ok"); }

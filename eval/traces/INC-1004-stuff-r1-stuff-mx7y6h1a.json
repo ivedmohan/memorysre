@@ -1,0 +1,104 @@
+{
+  "id": "INC-1004-stuff-r1-stuff-mx7y6h1a",
+  "ticketId": "INC-1004-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "checkout stopped emitting logs and dashboards went blank",
+  "startedAt": "2026-12-03T19:28:19.390Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 11,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 7,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 14,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history ORDER BY deployed_at DESC LIMIT 10"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8562,
+      "args": {
+        "symptom": "checkout stopped emitting logs and dashboards went blank"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 3,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "level": "warn",
+        "contains": "fault",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    }
+  ],
+  "tokens": {
+    "input": 47416,
+    "output": 4434,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "disk_full",
+    "rootCause": "Checkout's log volume filled up again and again. While it was full, log writes failed with ENOSPC, so checkout's logs stopped and the log-based dashboards went blank. Checkout's own warn logs show \"fault disk_full disabled: Log volume full, writes fail with ENOSPC\" at 19:23:14 and 19:25:54. The matching ENABLED events don't appear in the logs, probably because they couldn't be written while the volume was full. The condition has cleared now: checkout is logging again (173 lines in the last 15 min, newest at 19:27:47; 53 lines in the last 3 min). It will probably come back unless space is freed. No deploys in the last 60 minutes. A separate, current problem is causing user-facing errors: payments is slow (p99 2525ms, past the 2000ms timeout), so checkout gets \"upstream timeout after 2000ms calling http://payments:8080\" and returns 504s. That matches the past payments upstream_latency incident. Checkout/gateway error rate is 69.7% (260/373) and payments is 18.6% (56/301). All pools are 0/5.",
+    "fix": "Free disk on checkout's log volume now: delete or compress old rotated logs and truncate the current log file if it's oversized. Then enable or tighten log rotation (size cap and retention) and add a disk-usage alert on that volume. Restart checkout's log shipper or sidecar if dashboards don't fill back in. Separately, treat the active 504s as payments upstream_latency: find what is slowing payments (it takes about 2.5s even with its pool idle) and restart payments if that doesn't clear it. As a short-term fix, raise checkout's payments timeout and gateway's upstream timeout above 2525ms (for example to 3000ms).",
+    "confidence": 0.6,
+    "verification": "log_search (warn, \"fault\", 15 min): checkout \"fault disk_full disabled: Log volume full, writes fail with ENOSPC\" at 19:23:14.966 and 19:25:54.836. log_search (checkout, 3 min): 53 matches, newest 19:27:47, so logging has resumed. Logs specialist: no ENOSPC lines right now, 173 checkout lines in the last 15 min. Metrics: checkout metrics still reporting, all pools 0/5, payments p99 2525ms, checkout/gateway 69.7% errors. Deploys: none in the last 60 min. Caveat: I couldn't see the disk_full ENABLED events or current disk usage, so the volume may fill again.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:28:52.903Z",
+  "ms": 33513
+}

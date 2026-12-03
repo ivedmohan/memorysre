@@ -1,0 +1,39 @@
+{
+  "id": "INC-1009-stuff-r1-stuff-mx7ya0s0",
+  "ticketId": "INC-1009-stuff-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "stuff",
+  "question": "checkout stopped emitting logs and dashboards went blank",
+  "startedAt": "2026-12-03T19:31:04.944Z",
+  "specialistsDispatched": false,
+  "toolCalls": [
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "contains": "disk_full",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 27146,
+    "output": 1685,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 3,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "disk_full",
+    "rootCause": "Checkout's log volume keeps filling up. While it is full, log writes fail with ENOSPC, so checkout stops writing logs and the log-based dashboards go blank. Checkout v5.12.0 logged \"fault disk_full disabled: Log volume full, writes fail with ENOSPC\" 4 times in the last 15 minutes: 19:20:52, 19:23:14, 19:25:54 and 19:28:52. None of the matching ENABLED events were logged, most likely because nothing could be written while the volume was full. The newest event, at 19:28:52, is a 'disabled', so the volume had space again at that point. But it has filled about every 2.5–3 minutes and will likely fill again unless space is freed. This matches the past checkout disk_full incident.",
+    "fix": "Free space on checkout's log volume now: delete or compress old rotated logs and truncate the current log file if it is too large. Then turn on or tighten log rotation (size cap plus retention) and add a disk-usage alert for that volume. If the dashboards don't fill back in, restart checkout's log shipper/sidecar. Other problems in this stack come and go (payments latency past the 2000ms timeout, the checkout config.payments TypeError, payments pool 503s). Triage them separately if user-facing errors continue.",
+    "confidence": 0.8,
+    "verification": "log_search (contains \"disk_full\", last 15 min): 4 matches, all checkout v5.12.0 warn \"fault disk_full disabled: Log volume full, writes fail with ENOSPC\" at 19:20:52.374, 19:23:14.966, 19:25:54.836 and 19:28:52.908 (newest). No ENABLED events appear, which fits the volume being too full to write them. Caveat: I didn't check current disk usage, whether checkout is logging right now, or deploy_history this time.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-03T19:31:20.647Z",
+  "ms": 15703
+}
