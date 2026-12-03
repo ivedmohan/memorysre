@@ -44,9 +44,11 @@ export class TieredMemory {
 
   rememberInSession(fact: SessionFact) { this.session.push(fact); }
 
-  private own(m: MemoryHit) { return !m.promoted && (m.metadata?.engineer === this.engineer || m.metadata?.engineer === undefined); }
+  // Only confirmed fixes written by learn() count as T1. Meko also auto-extracts memories from every conversation_add_message
+  // (symptom summaries with no fix, no metadata.kind); those are excluded so a recall hit always carries a fix.
+  private own(m: MemoryHit) { return !m.promoted && m.metadata?.kind === "fix" && m.metadata?.engineer === this.engineer; }
 
-  async recall(query: string, opts: { service?: string } = {}): Promise<RecallResult> {
+  async recall(query: string, opts: { service?: string; ticketId?: string } = {}): Promise<RecallResult> {
     const steps: TierStep[] = [];
     const evidence: RecallResult["evidence"] = [];
     let budget = RECALL_TOKEN_BUDGET;
@@ -67,7 +69,8 @@ export class TieredMemory {
     // T0 session
     let t = Date.now();
     const q = query.toLowerCase();
-    const t0 = this.session.filter((f) => q.split(/\W+/).some((w) => w.length > 3 && f.text.toLowerCase().includes(w)));
+    // T0 is scoped to the ticket being investigated: facts from other tickets belong to T1, not the session.
+    const t0 = this.session.filter((f) => (opts.ticketId ? f.metadata?.ticketId === opts.ticketId : true) && q.split(/\W+/).some((w) => w.length > 3 && f.text.toLowerCase().includes(w)));
     const s0 = decide("T0", t0, t, t0.reduce((n, f) => n + f.text.length, 0));
     steps.push(s0);
     take("T0", t0.map((f) => ({ ...f })));

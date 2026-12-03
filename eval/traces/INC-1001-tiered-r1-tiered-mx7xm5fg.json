@@ -1,0 +1,109 @@
+{
+  "id": "INC-1001-tiered-r1-tiered-mx7xm5fg",
+  "ticketId": "INC-1001-tiered-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "gateway shows 502s, payments error rate climbing",
+  "startedAt": "2026-12-03T19:12:31.228Z",
+  "specialistsDispatched": false,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 3,
+      "args": {
+        "service": "payments"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 8180,
+    "output": 1398,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 3,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "c332ff04ccf44c679c7568c855ee235f",
+  "recall": {
+    "outcome": "hit",
+    "tier": "T1",
+    "evidence": [
+      {
+        "tier": "T1",
+        "id": "81aeb97f-5787-4534-858b-068071137dfd",
+        "text": "Evidence cited for INC-1002: metrics show payments pool saturated at 5/5 while gateway and checkout are 0/5; payments p50 latency ~1 ms. Across each hop, 7 errors out of 13 requests; logs show 21 errors in 15 minutes forming 7 identical chains starting with payments 503 'connection pool exhausted'. Last payments deploy (3.8.2) was ~10,129 minutes earlier, confirmed by engineer-a.",
+        "score": 0.5389038393943214,
+        "rawSimilarity": 0.5574504113438784,
+        "metadata": {
+          "meko_datapack_id": "69a64eac-c1dd-41d3-9626-60bf0b67a06a"
+        },
+        "promoted": false
+      },
+      {
+        "tier": "T1",
+        "id": "46b4ef09-df9d-47eb-8cd5-d8eb39a48c8e",
+        "text": "For INC-1002, the issue traces to the payments service: its Postgres connection pool is exhausted (5/5 in use). GET /charge returns 503 'timeout exceeded when trying to connect: connection pool exhausted (5/5)', which checkout surfaces as 502; gateway and checkout pools are 0/5. Payments last deployed ~7 days ago (version 3.8.2 idempotency keys), suggesting load or a slow connection leak.",
+        "score": 0.5353720949768727,
+        "rawSimilarity": 0.5294298515819936,
+        "metadata": {
+          "meko_datapack_id": "69a64eac-c1dd-41d3-9626-60bf0b67a06a"
+        },
+        "promoted": false
+      },
+      {
+        "tier": "T1",
+        "id": "7f32d303-df79-4469-a9d4-ed04385ccb5b",
+        "text": "Ticket INC-1002 reports customers experiencing checkout 502 errors, with roughly one in three orders failing.",
+        "score": 0.5072007425170713,
+        "rawSimilarity": 0.5072007425170713,
+        "metadata": {
+          "meko_datapack_id": "69a64eac-c1dd-41d3-9626-60bf0b67a06a"
+        },
+        "promoted": false
+      },
+      {
+        "tier": "T1",
+        "id": "7d8b901f-a00b-4a99-b58c-0e986ebb6ff3",
+        "text": "Proposed fix for INC-1002: restart payments to release held connections and raise the payments Postgres pool size above 5 (e.g., to 20). Then examine the 3.8.2 /charge idempotency code path for leaked connections; if saturation returns after the restart, treat it as a leak and roll payments back to 3.8.1.",
+        "score": 0.38430609376867353,
+        "rawSimilarity": 0.38430609376867353,
+        "metadata": {
+          "meko_datapack_id": "69a64eac-c1dd-41d3-9626-60bf0b67a06a"
+        },
+        "promoted": false
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 4,
+        "bestScore": 0.539,
+        "outcome": "hit",
+        "ms": 1431,
+        "chars": 1188
+      }
+    ],
+    "tokensApprox": 299
+  },
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments service has run out of Postgres connections: all 5 of 5 are in use. Payments requests time out waiting for a connection and fail (error rate 0.263, 35 of 133 requests), with p95/p99 latency around 2.5 s. Those failures pass upstream through checkout and show up as 502s at the gateway. This matches past incident INC-1002 (same version, 3.8.2). Payments had only been up 517 s and the pool is already full again, which points to a connection leak or heavy hold time in the 3.8.2 /charge idempotency path, not just a one-off build-up.",
+    "fix": "Restart payments to free the held connections and raise the payments Postgres pool size above 5 (e.g. to 20). Payments only had 517 s uptime and was already back at 5/5, so if the pool fills again soon after the restart, roll payments back from 3.8.2 to 3.8.1 and check the /charge idempotency code for connections that are never released.",
+    "confidence": 0.85,
+    "verification": "metrics_query(payments): version 3.8.2, pool_in_use=5/pool_max=5, error_rate=0.263 (35/133), latency p50=10 ms, p95=2518 ms, p99=2520 ms, uptime_s=517. This matches the INC-1002 pattern in the recalled memory.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-03T19:12:53.470Z",
+  "ms": 22242
+}

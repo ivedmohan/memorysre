@@ -1,0 +1,75 @@
+{
+  "id": "INC-1001-none-r1-none-mx7xevcv",
+  "ticketId": "INC-1001-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "gateway shows 502s, payments error rate climbing",
+  "startedAt": "2026-12-03T19:06:51.583Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 7,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 10,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 20,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 20,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 6657,
+      "args": {
+        "symptom": "gateway shows 502s, payments error rate climbing"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 19147,
+    "output": 2978,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 9,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments connection pool is full at 5/5, so new /charge requests fail right away with 503s (pool exhausted). Checkout passes each 503 up, and gateway turns it into a 502. This is not caused by a deploy or by a latency timeout. Payments fails fast (p50 1ms, p99 15ms), and nothing was deployed in the last 60 minutes.",
+    "fix": "Restart the payments pods to free the held connections, and raise the payments pool size above 5 so it can absorb the bursts. Then look at how long payments holds its connections and check for leaks or unreleased connections. This could be related to the pg driver bump to 8.13 in 3.8.1, but that is not confirmed.",
+    "confidence": 0.85,
+    "verification": "Metrics: payments pool saturation 5/5, gateway and checkout 0/5; error rate 0.568 on all three services; payments p50 1ms, p99 15ms. Logs: payments 3.8.2 logs 'GET /charge 503 timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)' first. About 2ms later checkout 5.12.0 logs 'upstream 503', then gateway 2.4.1 logs 'upstream 502'. Bursts at about 19:04:07, 19:05:55 and 19:06:51. Deploys: nothing in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:07:13.596Z",
+  "ms": 22013
+}

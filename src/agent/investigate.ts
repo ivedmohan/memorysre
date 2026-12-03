@@ -30,6 +30,7 @@ Process:
 1. If a recall result is provided with outcome "hit" or "weak" and it contains a past INCIDENT FIX, treat it as the leading hypothesis: verify it with ONE cheap tool call (metrics_query or log_search). If it holds, call submit_diagnosis with reusedMemory=true. If the evidence contradicts it (different service or error), fall through to step 2.
 2. Otherwise call dispatch_specialists once, read all three reports, run at most two more tool calls if something is still ambiguous, then call submit_diagnosis.
 3. The fix must be an action an engineer can take now (restart X, roll back Y to version Z, raise pool size, clear cache, free disk).
+4. uptime_s in metrics is only how long the container has been up. It is not evidence of a deploy, a restart or a leak; deploy_history is the only source for deploys.
 Always finish by calling submit_diagnosis exactly once.`;
 
 const SPECIALISTS = {
@@ -126,7 +127,7 @@ export async function investigate(opts: InvestigateOptions): Promise<Trace> {
     let userContent = `Ticket ${opts.ticketId}. ${opts.question}`;
     let system = SYSTEM;
     if (opts.memoryMode === "tiered") {
-      const recall = await memory.recall(opts.question, { service: opts.service });
+      const recall = await memory.recall(opts.question, { service: opts.service, ticketId: opts.ticketId });
       trace.recall = recall;
       userContent += `\n\nRECALL (${recall.outcome}${recall.tier ? ` at ${recall.tier}` : ""}, ~${recall.tokensApprox} tokens${recall.gap ? `, gap: ${recall.gap}` : ""}):\n` +
         (recall.evidence.length ? recall.evidence.map((e) => `[${e.tier} score=${e.score.toFixed(2)}] ${e.text}`).join("\n---\n") : "(nothing relevant)");

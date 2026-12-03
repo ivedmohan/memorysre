@@ -4,7 +4,9 @@
 //   C tiered : MemorySRE recall on Meko
 // For each condition the ticket list is replayed in order; a ticket whose class was seen before is a "repeat".
 // Each run: inject fault -> warm traffic -> investigate -> clear fault -> (auto-confirm if correct) -> learn.
-// Usage: npm run eval -- --conditions none,stuff,tiered --tickets 10 --runs 1
+// Tickets are ordered so the first one of each fault class comes first, then the repeats: --tickets 10 gives 5 first-time + 5 repeats.
+// Each eval creates a fresh Meko datapack (promoted learnings cannot be deleted over MCP, so reuse would leak between evals); --datapack default reuses .env.
+// Usage: npm run eval -- --conditions none,stuff,tiered --tickets 10 --runs 1 [--datapack fresh|default]
 import fs from "node:fs";
 import path from "node:path";
 import { generateTickets } from "../tickets/generate.js";
@@ -18,6 +20,16 @@ const args = Object.fromEntries(process.argv.slice(2).map((a, i, arr) => (a.star
 const conditions = (args.conditions ?? "none,stuff,tiered").split(",") as MemoryMode[];
 const nTickets = Number(args.tickets ?? 10);
 const runs = Number(args.runs ?? 1);
+const datapackMode = args.datapack ?? "fresh";
+
+/** First occurrence of every fault class (in ticket order), then the rest in order, cut to n. */
+function pickTickets(n: number) {
+  const all = generateTickets(36);
+  const firsts: typeof all = [], rest: typeof all = [];
+  const seen = new Set<string>();
+  for (const t of all) (seen.has(t.fault_class) ? rest : (seen.add(t.fault_class), firsts)).push(t);
+  return [...firsts, ...rest].slice(0, n);
+}
 const ports: Record<string, number> = { gateway: 8081, checkout: 8082, payments: 8083 };
 
 async function fault(service: string, name: string, on: boolean) {
@@ -32,11 +44,21 @@ const rows: Row[] = [];
 const outDir = path.resolve("eval/results");
 fs.mkdirSync(outDir, { recursive: true });
 
+let datapackId = config.meko.datapackId;
+let datapackName = "(from .env)";
+if (config.meko.apiKey && conditions.includes("tiered") && datapackMode === "fresh") {
+  const admin = await new Meko({ agentId: "eval" }).connect();
+  datapackName = `memorysre-eval-${Date.now().toString(36)}`;
+  datapackId = await admin.datapackCreate(datapackName);
+  await admin.close();
+  console.log(`datapack ${datapackName} ${datapackId}`);
+}
+
 for (let run = 1; run <= runs; run++) {
   for (const condition of conditions) {
-    const tickets = generateTickets(nTickets);
+    const tickets = pickTickets(nTickets);
     const engineerA = "engineer-a", engineerB = "engineer-b";
-    const meko = condition === "tiered" && config.meko.apiKey ? await new Meko({ agentId: engineerA }).connect() : undefined;
+    const meko = condition === "tiered" && config.meko.apiKey ? await new Meko({ agentId: engineerA, datapackId }).connect() : undefined;
     const memA = new TieredMemory(condition === "tiered" ? meko : undefined, engineerA);
     const memB = new TieredMemory(condition === "tiered" ? meko : undefined, engineerB);
     const seen = new Set<string>();
@@ -66,7 +88,7 @@ for (let run = 1; run <= runs; run++) {
 }
 
 const file = path.join(outDir, `eval-${Date.now()}.json`);
-fs.writeFileSync(file, JSON.stringify({ generated_at: new Date().toISOString(), conditions, nTickets, runs, model: config.model, rows }, null, 2));
+fs.writeFileSync(file, JSON.stringify({ generated_at: new Date().toISOString(), conditions, nTickets, runs, model: config.model, datapack: { id: datapackId, name: datapackName }, rows }, null, 2));
 const summary = conditions.map((c) => {
   const rs = rows.filter((r) => r.condition === c);
   const rep = rs.filter((r) => r.repeat), first = rs.filter((r) => !r.repeat);

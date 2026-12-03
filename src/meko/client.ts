@@ -123,6 +123,15 @@ export class Meko {
   }
 
   // ---- conversations and traces -----------------------------------------------
+  /** Creates an isolated datapack (its own memories, knowledge base and Postgres). Used by the eval so promoted learnings from one run never leak into the next. */
+  async datapackCreate(name: string): Promise<string> {
+    const r = await this.call<any>("datapack_create", { name }); // only `name` is accepted (no description)
+    const inner = typeof r?.result === "string" ? JSON.parse(r.result) : r?.result ?? r;
+    const id = inner?.datapack_id ?? inner?.id ?? inner?.datapack?.id;
+    if (!id) throw new Error(`datapack_create returned no id: ${JSON.stringify(r).slice(0, 300)}`);
+    return String(id);
+  }
+
   async conversationCreate(title: string, metadata: Record<string, unknown> = {}): Promise<string> {
     const r = await this.call<any>("conversation_create", { title, agent_id: this.agentId, metadata });
     const inner = typeof r?.result === "string" ? JSON.parse(r.result) : r?.result ?? r;

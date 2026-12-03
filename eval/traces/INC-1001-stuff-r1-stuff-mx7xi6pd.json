@@ -1,0 +1,95 @@
+{
+  "id": "INC-1001-stuff-r1-stuff-mx7xi6pd",
+  "ticketId": "INC-1001-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "gateway shows 502s, payments error rate climbing",
+  "startedAt": "2026-12-03T19:09:26.257Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 9,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 6,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 14,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 14,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8774,
+      "args": {
+        "symptom": "gateway shows 502s, payments error rate climbing"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 30207,
+    "output": 3601,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 10,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments Postgres connection pool is full (5 of 5 in use). New requests wait for a connection and get 503s or slow down to about 2.5s at p95. That pushes them past the 2000ms upstream timeout in checkout and the gateway, so the failures spread up the chain: payments 503 → checkout 'upstream 503' or 504 → gateway 502. No deploy in the last 60 minutes, so a recent change didn't trigger this. It's not yet known what is holding the connections (a slow query or a leak).",
+    "fix": "Now: restart the payments pods to free the stuck connections, and raise the payments DB pool size above 5 (for example to 20, while staying under Postgres max_connections). Then find what is holding connections: check pg_stat_activity for long-running or idle-in-transaction sessions from payments, and look for a leak in the /charge path. Separate follow-ups for checkout v5.12.0: fix the missing config.payments block (TypeError at 19:07:13) and look into the sku-2 price mismatch (charged 4499, catalog says 4999). Consider rolling checkout back if that keeps happening.",
+    "confidence": 0.85,
+    "verification": "Metrics: only payments' pool is full (5/5), while gateway and checkout use 0/5. Payments p95/p99 is about 2.5s against a 9ms median, and its error rate is 32.9% (28/85). Gateway and checkout are both at 66% (64/97). Logs: payments v3.8.2 logs 'timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)' on GET /charge 503 about 1ms before checkout logs 'upstream 503' and the gateway logs 'upstream 502' (bursts at 19:05:55, 19:06:51, 19:09:26). Deploys: none in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:09:52.450Z",
+  "ms": 26193
+}

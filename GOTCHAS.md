@@ -14,6 +14,9 @@ Non-obvious things hit while building. Add to this list; never delete.
 
 ### Measured on 2026-12-03 (probe against the real datapack)
 - **Every tool needs `conversation_id`**, even `datapack_list`. The client opens one conversation per process and injects it.
+- Meko **auto-extracts memories from every `conversation_add_message`** (e.g. "On December 3, 2026, the user reported incident ticket INC-1005..."). They have `agent_id` but no custom metadata and no fix. T1 recall filters to `metadata.kind === "fix"` written by `learn()`, otherwise symptom summaries score as hits. Measured 2026-12-04: 6 fixes produced 18 memories.
+- **Promoted memories cannot be deleted over MCP** (GH #314), so the shared knowledge base only grows. The eval creates a fresh datapack per run (`datapack_create`) instead of cleaning up; `--datapack default` reuses the one in `.env`.
+- T0 (session) is scoped to the current ticket id. Before this, a keyword match against any earlier fix in the same process returned score 1 and short-circuited recall.
 - `metadata` must be a JSON **string**, not an object. `plan` on conversation_add_message must stay a real **list** (stringifying it fails pydantic validation: `plan.list[str] Input should be a valid list`). The client stringifies metadata only.
 - Tool output arrives as `structuredContent = {"result": "<json string>"}`. The client unwraps it.
 - `memory_search` returns every memory in the datapack regardless of `agent_id`; hits carry `metadata`, `score`, `raw_similarity_score`, `agent_id`, `run_id`. Score for a near-verbatim query was 0.51, paraphrase 0.48. `match_quality` is lowercase (`mid`).
