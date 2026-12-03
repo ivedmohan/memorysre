@@ -94,7 +94,19 @@ function makeTools(ctx: { trace: Trace; client: Anthropic; memory: TieredMemory;
     }),
     run: async (d) => { ctx.onDiagnosis(d); return "recorded"; },
   });
-  return { metrics, logs, deploys, sql, dispatch, submit };
+  // The lead gets budgeted copies of the raw tools: one direct call before dispatch_specialists (the memory verification),
+  // two after. Specialists use the unbudgeted tools. Measured 2026-12-04: without this the lead ran 8 direct calls before
+  // dispatching and one cold investigation cost 70k tokens.
+  let directBefore = 0, directAfter = 0;
+  const resetBudget = () => { directBefore = 0; directAfter = 0; };
+  const budgeted = (t: any) => ({ ...t, run: async (i: any) => {
+    const denied = !ctx.trace.specialistsDispatched
+      ? (directBefore++ >= 1 ? "BUDGET: direct tool calls before dispatch_specialists are limited to one. Call dispatch_specialists now." : undefined)
+      : (directAfter++ >= 2 ? "BUDGET: no more tool calls. Call submit_diagnosis with the evidence you already have." : undefined);
+    if (denied) { ctx.trace.toolCalls.push({ name: `${t.name}:budget_denied`, ms: 0, args: i }); return denied; }
+    return t.run(i);
+  } });
+  return { metrics, logs, deploys, sql, dispatch, submit, lead: { metrics: budgeted(metrics), logs: budgeted(logs), deploys: budgeted(deploys), sql: budgeted(sql) }, resetBudget };
 }
 
 function addUsage(trace: Trace, msg: any) {
@@ -135,14 +147,24 @@ export async function investigate(opts: InvestigateOptions): Promise<Trace> {
       system += `\n\nPAST INCIDENTS (all of them, unranked):\n${opts.pastFixesForStuffing.join("\n---\n")}`;
     }
 
-    const runner = client.beta.messages.toolRunner({
-      model: config.model, max_tokens: 8000, system, tools: [tools.dispatch, tools.metrics, tools.logs, tools.deploys, tools.sql, tools.submit],
-      output_config: { effort: "medium" }, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-      messages: [{ role: "user", content: userContent }],
-      max_iterations: 8 } as any);
-    for await (const msg of runner) {
-      addUsage(trace, msg);
-      if (msg.stop_reason === "refusal") throw new Error("model refused");
+    // A "refusal" stop is the API's streaming classifier, not the agent's judgement; it is retried once from scratch.
+    for (let attempt = 1; ; attempt++) {
+      const runner = client.beta.messages.toolRunner({
+        model: config.model, max_tokens: 8000,
+        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }], // prompt cache: system + tool definitions are identical across turns
+        tools: [tools.dispatch, tools.lead.metrics, tools.lead.logs, tools.lead.deploys, tools.lead.sql, tools.submit],
+        output_config: { effort: "medium" }, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+        messages: [{ role: "user", content: userContent }],
+        max_iterations: 8 } as any);
+      let refused = false;
+      for await (const msg of runner) {
+        addUsage(trace, msg);
+        if (msg.stop_reason === "refusal") refused = true;
+      }
+      if (!refused) break;
+      if (attempt >= 2) throw new Error("model refused twice");
+      trace.toolCalls.push({ name: "retry_after_refusal", ms: 0, args: { attempt } });
+      diagnosis = undefined; trace.specialistsDispatched = false; tools.resetBudget();
     }
     if (!diagnosis) throw new Error("agent finished without submit_diagnosis");
     trace.diagnosis = diagnosis;

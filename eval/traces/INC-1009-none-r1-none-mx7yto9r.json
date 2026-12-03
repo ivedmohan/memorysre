@@ -1,0 +1,91 @@
+{
+  "id": "INC-1009-none-r1-none-mx7yto9r",
+  "ticketId": "INC-1009-none-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "none",
+  "question": "checkout stopped emitting logs and dashboards went blank",
+  "startedAt": "2026-12-03T19:46:21.855Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 7,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 7,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 15,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history ORDER BY deployed_at DESC LIMIT 10"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 9861,
+      "args": {
+        "symptom": "checkout stopped emitting logs and dashboards went blank"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 5,
+      "args": {
+        "service": "checkout"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 33723,
+    "output": 3399,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "disk_full",
+    "rootCause": "The checkout container's disk is full (disk_used_pct=100). Checkout can no longer write logs (log_write_errors_total=25, and its last log line was at 19:45:51.829Z). That is why its logs stopped and the dashboards went blank. Its requests are also failing or hanging: error_rate 0.673 and p95 2014ms. Gateway shows the same 74 errors and 504 timeouts, so it is passing on checkout's failures. Payments is answering 200s in 7–18ms. Connection pools are idle (0/5), and nobody deployed in the last 60 minutes.",
+    "fix": "Free disk on checkout now. Delete or compress old and rotated log files and any temp files on the checkout volume, or move them off the volume, or grow the volume. Then restart checkout so it can write logs again. Add log rotation or size caps so the disk doesn't fill again. After that, check that log_write_errors_total stops climbing and error_rate drops.",
+    "confidence": 0.85,
+    "verification": "metrics_query(checkout): disk_used_pct=100, log_write_errors_total=25, error_rate=0.673, p95=2014ms, pool_in_use=0/5. Gateway and payments are at 41% disk with no log write errors. log_search: checkout's last log line was at 19:45:51.829Z while payments was still logging at 19:46:21. deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:46:48.845Z",
+  "ms": 26990
+}

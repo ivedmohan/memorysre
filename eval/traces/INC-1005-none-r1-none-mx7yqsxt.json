@@ -1,0 +1,95 @@
+{
+  "id": "INC-1005-none-r1-none-mx7yqsxt",
+  "ticketId": "INC-1005-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "checkout failing with price mismatch between order and charge",
+  "startedAt": "2026-12-03T19:44:07.937Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 8,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 5,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 11,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 2,
+      "args": {
+        "service": "gateway",
+        "limit": 3
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7701,
+      "args": {
+        "symptom": "checkout failing with price mismatch between order and charge"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "checkout",
+        "contains": "cache",
+        "sinceMinutes": 30,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "checkout",
+        "contains": "price",
+        "sinceMinutes": 30,
+        "limit": 10
+      }
+    }
+  ],
+  "tokens": {
+    "input": 27933,
+    "output": 3747,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "cache_stale",
+    "rootCause": "Checkout charges amounts from an old cached price that no longer matches the catalog. From 19:44:07.607Z, every error is 'total mismatch: charged 4499 for sku-2, catalog says 4999' (and 1499 vs 1999 for sku-1). Each charge is exactly 500 below the catalog price, which fits a price change that the cache hasn't picked up yet. Checkout 5.11.4 raised the price cache TTL from 60s to 300s, so old prices can last up to 5 minutes. Nothing was deployed in the last 60 minutes, and all pools are at 0/5 with disk at 41%, so this is not a bad deploy, an exhausted pool or a full disk. The earlier pool-exhausted, TypeError and timeout errors stopped before 19:44.",
+    "fix": "Clear (flush) the checkout price cache, or restart the checkout pods to drop the cache. Then check that new orders are charged the catalog price. To keep it from happening again, set the price cache TTL back to 60s (the value before 5.11.4), or clear the cache whenever prices change.",
+    "confidence": 0.6,
+    "verification": "Logs specialist: checkout 5.12.0 logs 500 errors 'total mismatch: charged 4499 for sku-2, catalog says 4999' / 'charged 1499 … catalog says 1999' from 19:44:07.607Z, and gateway relays them as 502s (43 errors each in metrics). Deploy history: checkout 5.11.4 raised the price cache TTL from 60s to 300s, and nothing was deployed in the last 60 minutes. Metrics: pools at 0/5 and disk at 41% on all services. Direct cache evidence is missing: log_search on checkout for 'cache' and 'price' over the last 30 minutes returned 0 matches.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:44:35.856Z",
+  "ms": 27919
+}

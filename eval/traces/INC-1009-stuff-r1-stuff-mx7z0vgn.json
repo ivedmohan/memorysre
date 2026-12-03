@@ -1,0 +1,37 @@
+{
+  "id": "INC-1009-stuff-r1-stuff-mx7z0vgn",
+  "ticketId": "INC-1009-stuff-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "stuff",
+  "question": "checkout stopped emitting logs and dashboards went blank",
+  "startedAt": "2026-12-03T19:51:57.767Z",
+  "specialistsDispatched": false,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 2,
+      "args": {
+        "service": "checkout"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 27420,
+    "output": 1673,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 3,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "disk_full",
+    "rootCause": "Checkout's disk is full (disk_used_pct 100). It can't write all of its log lines (log_write_errors_total 49, up from 37 in the past incident). The lost lines never get stored, so checkout logs and the dashboards built from them have gaps or go blank. This matches the earlier checkout disk_full incident confirmed by engineer-a. Checkout's pool is fine (0/5), so it isn't involved. This session didn't re-check the other services' disk or deploy history. Separate issue still showing: checkout p95/p99 is 2014/2018 ms with error_rate 0.696 (160/230). That matches the known payments slowness and 2000ms timeout issue, not the disk.",
+    "fix": "Free disk on checkout now. Rotate, compress or truncate checkout's log files, and remove any core dumps or temp files on its volume. Restart checkout if it doesn't start writing logs again by itself. Then confirm that disk_used_pct drops well below 100, log_write_errors_total stops climbing, and new checkout log lines and dashboard data appear. To prevent a repeat, add log rotation, size limits and a disk-usage alert for checkout. Follow-ups that are not part of this fault: look into why payments is slow and causing timeouts (pg_stat_activity, then restart payments), and fix checkout 5.12.0's missing config.payments block or roll back to 5.11.4.",
+    "confidence": 0.88,
+    "verification": "metrics_query checkout: disk_used_pct 100, log_write_errors_total 49, version 5.12.0, pool 0/5, error_rate 0.696 (160/230), p95 2014ms, p99 2018ms. This matches the stored checkout disk_full incident, where log_write_errors_total was 37 and is still climbing. Not re-checked in this session: disk on the other services and deploy_history.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-03T19:52:13.819Z",
+  "ms": 16052
+}

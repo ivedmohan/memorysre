@@ -1,0 +1,88 @@
+{
+  "id": "INC-1001-none-r1-none-mx7yo6ol",
+  "ticketId": "INC-1001-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "gateway shows 502s, payments error rate climbing",
+  "startedAt": "2026-12-03T19:42:05.781Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 15,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 6,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 14,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7853,
+      "args": {
+        "symptom": "gateway shows 502s, payments error rate climbing"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 16268,
+    "output": 2481,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 9,
+  "model": "claude-opus-5-5",
+  "error": "Error: model refused",
+  "finishedAt": "2026-12-03T19:42:21.401Z",
+  "ms": 15620
+}

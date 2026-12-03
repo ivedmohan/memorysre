@@ -1,0 +1,163 @@
+{
+  "id": "INC-1002-tiered-r1-tiered-mx7z2iml",
+  "ticketId": "INC-1002-tiered-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "checkout is hard down, 100% errors",
+  "startedAt": "2026-12-03T19:53:14.445Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 23,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 5,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 16,
+      "args": {
+        "sql": "SELECT name, owner_team, port, upstreams, runbook_url FROM service_catalog WHERE name='checkout'"
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 17,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history ORDER BY deployed_at DESC LIMIT 10"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7888,
+      "args": {
+        "symptom": "checkout is hard down, 100% errors"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "contains": "reading 'payments'",
+        "sinceMinutes": 30,
+        "limit": 20
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "checkout",
+        "limit": 3
+      }
+    }
+  ],
+  "tokens": {
+    "input": 30645,
+    "output": 3878,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 10,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "f3f07ee442a1485b80edae88a57d31dc",
+  "recall": {
+    "outcome": "miss",
+    "evidence": [
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":1558,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":5858,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":8738,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 1,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 759,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.398,
+        "outcome": "miss",
+        "ms": 908,
+        "chars": 1694
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 6,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 210,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "bad_deploy",
+    "rootCause": "checkout v5.12.0 (deployed by arjun at 2026-12-02T17:55:42Z) changed how payment timeouts are read: they now come from a new config.payments block. On the running instances the parent config object is undefined. So the handler throws 'TypeError: Cannot read properties of undefined (reading 'payments')' and returns 500 in 0-3ms without ever calling payments. Gateway passes these on as 502s. The deploy is about 26h old, so the bug probably only appeared once instances restarted or a config push dropped the block; that timing is an inference and is not confirmed. Correction to the ticket: the error rate is 71.8% (191/266), not 100%. Pools are 0/5 and disk is at 41%, so neither is the cause. The other errors (2000ms timeouts, a payments pool-exhausted line, a total mismatch) are secondary and much less frequent.",
+    "fix": "Roll back checkout to 5.11.4. Or, to keep 5.12.0, add the missing config.payments block to checkout's config and restart checkout. Then make 5.12.0 fall back to defaults when config.payments is absent before redeploying it.",
+    "confidence": 0.85,
+    "verification": "log_search on checkout for \"reading 'payments'\" (last 30 min): 60 matches, all version 5.12.0, status 500, latency 0-3ms, newest 19:53:14.444Z. deploy_history: 5.12.0's change_summary is \"read payment timeouts from config.payments (new config block)\", and the previous version is 5.11.4. Metrics: checkout at 71.8% errors and gateway at 72.1% (gateway is passing checkout's errors through); 60 checkout requests never reached payments; pools at 0/5.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:53:48.778Z",
+  "ms": 34333
+}

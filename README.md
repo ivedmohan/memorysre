@@ -44,6 +44,18 @@ npm run eval -- --conditions none,stuff,tiered --tickets 10 --runs 1
 
 Replays the ticket set under three conditions (stateless, context stuffing, tiered Meko), alternating engineers so a repeat is seen by someone else. Reports accuracy, time, tokens and tool calls for first-time vs repeat incidents. Results in `eval/results/`, per-run traces in `eval/traces/`.
 
+## Results so far
+
+Measured 2026-12-04 at commit a8a9fc3, 10 generated tickets per condition (5 first-time, 5 repeats of the same fault class, repeats seen by the other engineer), Opus 5.5, one run. Rows: `eval/results/eval-1796327928639.json`; per-call traces: `eval/traces/`.
+
+| condition | accuracy | first-time tokens | repeat tokens | repeat tool calls | repeats that reused a fix |
+|---|---|---|---|---|---|
+| none (stateless) | 0.9 | 28,535 | 34,669 | 9 | 0 / 5 |
+| stuff (all past fixes in the prompt) | 1.0 | 40,257 | 37,291 | 4 | 4 / 5 |
+| tiered (MemorySRE on Meko) | 1.0 | 44,298 | 17,075 | 2 | 4 / 5 |
+
+Tool calls include the specialists' calls. The one `none` miss was an API refusal stop, now retried. The one tiered repeat that did not reuse memory was a paraphrase ("payment never completes" vs "502s, error rate climbing") that fell below Meko's knowledge-search cutoff; the fix is stored again with the new wording on resolve, so the next repeat hits. First-time tiered cost is higher than `none` because knowledge-search candidates are not fault-class discriminative (see GOTCHAS) and the lead verifies them; a per-call budget on the lead was added after this run and the numbers will be re-measured.
+
 ## Layout
 
 ```

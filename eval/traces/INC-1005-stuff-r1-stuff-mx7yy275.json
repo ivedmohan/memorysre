@@ -1,0 +1,115 @@
+{
+  "id": "INC-1005-stuff-r1-stuff-mx7yy275",
+  "ticketId": "INC-1005-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "checkout failing with price mismatch between order and charge",
+  "startedAt": "2026-12-03T19:49:46.529Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 10,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 5,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 12,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 1,
+      "args": {
+        "service": "gateway",
+        "limit": 3
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8410,
+      "args": {
+        "symptom": "checkout failing with price mismatch between order total and payments charge amount"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "contains": "mismatch",
+        "sinceMinutes": 30,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "contains": "cache",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 51229,
+    "output": 4620,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "cache_stale",
+    "rootCause": "Checkout charges a different price than the catalog shows. Every 'total mismatch' error is logged by checkout 5.12.0 as a 500, and the charge is exactly 500 lower than the catalog price: 1499 vs 1999 for sku-1 and 4499 vs 4999 for sku-2. Payments logs no errors for these requests, so payments charged whatever checkout sent it. The most likely cause is a stale price cache in checkout. Checkout 5.11.4 (meera, about 6 days ago) raised the price cache TTL from 60s to 300s, so after a catalog price change checkout can keep charging the old price for up to 5 minutes. The bursts at 19:46:49 and 19:49:46 are about 3 minutes apart, which fits inside that window. This is inferred, not proven: the tools show no cache or price-update log lines (a search for 'cache' found 0), and nothing confirms that the catalog changed recently. No deploy in the last 60 min, so a fresh deploy is ruled out. Separate issues that don't explain the mismatch: payments pool-exhaustion bursts (5/5) at 19:44 and 19:47:17, a checkout 5.12.0 TypeError reading 'payments' at 19:47:41, and gateway 2000ms timeouts from 19:48:14 to 19:48:36.",
+    "fix": "1) Clear checkout's price cache now (flush it, or restart checkout to drop the in-memory cache). Then confirm 'total mismatch' errors stop and checkout's error rate falls. 2) Set the price cache TTL back to 60s, or invalidate the cache when a catalog price changes, so this doesn't come back. Find out whether prices for sku-1 and sku-2 were changed recently. 3) Send the mismatched charges (sku-1 at 1499 vs 1999, sku-2 at 4499 vs 4999) to the checkout owners to audit and reconcile. If payments returned 200 for those charges, customers were undercharged. Follow-ups: watch the payments pool (it hit 5/5 at 19:47:17), and check that checkout 5.12.0's config.payments block exists.",
+    "confidence": 0.6,
+    "verification": "log_search checkout 'mismatch' (30 min): 36 matched, all from checkout 5.12.0 as 'GET /checkout 500' in 18-32ms. Errors read 'total mismatch: charged 1499 for sku-1, catalog says 1999' and 'charged 4499 for sku-2, catalog says 4999', in bursts at 19:46:49 and 19:49:46. Logs specialist: gateway passes these through as 502s, and payments logs no errors for these requests. Metrics: checkout 70.9% errors (129/182), gateway 71.3% (129/181), payments 14.4% (21/146). Pools are 0/5 on every service, disk is 41%, and checkout log_write_errors_total is 37. deploy_history: no deploys in the last 60 min. Checkout 5.11.4 changed the price cache TTL from 60s to 300s. log_search checkout 'cache' (60 min): 0 matched, so the stale cache is not directly confirmed.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:50:20.676Z",
+  "ms": 34147
+}

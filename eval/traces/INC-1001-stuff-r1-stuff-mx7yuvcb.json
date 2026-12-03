@@ -1,0 +1,84 @@
+{
+  "id": "INC-1001-stuff-r1-stuff-mx7yuvcb",
+  "ticketId": "INC-1001-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "gateway shows 502s, payments error rate climbing",
+  "startedAt": "2026-12-03T19:47:17.675Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 4,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 4,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 12,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 13,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7461,
+      "args": {
+        "symptom": "gateway shows 502s, payments error rate climbing"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 21373,
+    "output": 3480,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 9,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments Postgres connection pool is full (5 of 5 in use). Payments /charge returns 503 with 'timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)'. Checkout passes the failure up and the gateway returns it as 502. The gateway also hits its 2000ms timeout calling checkout and returns 504. No deploy in the last 60 minutes, so a fresh deploy didn't cause this. Separate issues to follow up: (1) checkout returned 500 with TypeError reading 'payments', which may be linked to the config.payments change in checkout 5.12.0. (2) checkout logged 'total mismatch' errors (charged 1499 vs catalog 1999 for sku-1, 4499 vs 4999 for sku-2) where payments returned 200, so customers may have been charged the wrong price.",
+    "fix": "Raise the payments DB pool max above 5 and restart payments to drop the stuck connections. Check Postgres for long-running or idle-in-transaction sessions holding connections. Then, as follow-ups: send the price-mismatch charges to the checkout owners for audit and refunds, and check that checkout's config.payments block exists.",
+    "confidence": 0.8,
+    "verification": "metrics: payments pool 5 of 5 in use while gateway and checkout are at 0 of 5; payments p99 2527ms, error rate 19.1%; gateway 69.9% and checkout 69.4% errors (93 each). Logs: payments /charge 503 'connection pool exhausted (5/5 in use)' bursts at 19:44:36 and 19:47:17; gateway 504 'upstream timeout after 2000ms'. Disk 41% on all services, no ENOSPC. deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:47:41.278Z",
+  "ms": 23603
+}

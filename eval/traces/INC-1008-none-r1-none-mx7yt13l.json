@@ -1,0 +1,119 @@
+{
+  "id": "INC-1008-none-r1-none-mx7yt13l",
+  "ticketId": "INC-1008-none-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "none",
+  "question": "gateway timing out at 2s on every checkout",
+  "startedAt": "2026-12-03T19:45:51.825Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 11,
+      "args": {}
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 13,
+      "args": {
+        "sql": "SELECT name, upstreams, slo_p95_ms FROM service_catalog WHERE name IN ('gateway','checkout','payments')"
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 2,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7433,
+      "args": {
+        "symptom": "gateway timing out at 2s on every checkout"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 10,
+        "limit": 20
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 5,
+      "args": {
+        "service": "payments"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 28906,
+    "output": 4193,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "payments 3.8.2 is slow on every GET /charge. It returns 200 but takes 2513–2524ms per call, and its p95 is 2524ms. That is longer than the 2000ms upstream timeout, which was tightened to 2000ms in gateway 2.4.1. Checkout gives up on payments with 'upstream timeout after 2000ms calling http://payments:8080', and gateway then times out on checkout at 2s. The connection pool is NOT the current cause: pool_in_use is 0 of 5. The 'pool exhausted (5/5 in use)' 503s are from 19:42 and 19:44:36. The slow 200s started at 19:45:30. Nothing was deployed to any service in the last 60 minutes, so this is not a fresh bad deploy. The checkout 5.12.0 TypeError reading 'payments' (19:44:57) is a separate side issue that causes some 502s.",
+    "fix": "1) Restart payments and check whether /charge latency drops back to normal (p50 is 16ms). If it stays at about 2.5s, look at the dependency payments calls during /charge (Postgres query latency or locks). 2) To stop customer impact now, raise the checkout→payments and gateway→checkout timeouts above about 2.6s, for example by rolling back gateway 2.4.1's 'tighten upstream timeout to 2000ms' change. 3) Separately, check that config.payments is present in checkout 5.12.0's live config (it caused the TypeError). If it is missing, add it or roll checkout back to 5.11.4.",
+    "confidence": 0.7,
+    "verification": "metrics_query(payments): latency_p95_ms 2524, p99 2530, pool_in_use 0/5, error_rate 0.189. log_search(payments, last 10 min): every /charge from 19:45:30 to 19:45:52 is '200' at 2513–2524ms. The earlier 'connection pool exhausted (5/5 in use)' 503s end at 19:44:36. Logs specialist: checkout logs 'upstream timeout after 2000ms calling http://payments:8080' and gateway logs the same against checkout from 19:45:29. Deploys specialist: no deploys in the last 60 minutes; gateway 2.4.1 set the 2000ms timeout.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:46:21.486Z",
+  "ms": 29661
+}

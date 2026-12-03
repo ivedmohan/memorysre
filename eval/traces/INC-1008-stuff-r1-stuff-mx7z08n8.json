@@ -1,0 +1,105 @@
+{
+  "id": "INC-1008-stuff-r1-stuff-mx7z08n8",
+  "ticketId": "INC-1008-stuff-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "stuff",
+  "question": "gateway timing out at 2s on every checkout",
+  "startedAt": "2026-12-03T19:51:28.196Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 14,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 12,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 12,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 12,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7884,
+      "args": {
+        "symptom": "gateway timing out at 2s on every checkout request"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 5,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 51047,
+    "output": 4204,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 10,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "Payments is slow but still succeeding. Every GET /charge since 19:51:06Z returns 200 in 2510–2530 ms. Checkout's 2000 ms timeout to payments fires first ('upstream timeout after 2000ms calling http://payments:8080'), and gateway's own 2000 ms timeout to checkout (set in gateway 2.4.1) fires too, so every checkout times out at 2s. The pool is not the current cause: all pools are 0/5 now. The last pool-exhausted 503s (5/5) were at 19:50:20Z, and the slow responses took over after that. This matches the earlier payments upstream_latency incident. The tools did not show why payments is slow; a slow Postgres query or a lock is the main suspect. No deploys in the last 60 min. Separate issue: checkout 5.12.0 TypeError reading 'payments' at 19:50:46 (500s passed on as 502), which does not explain the 2s timeouts.",
+    "fix": "1) In Postgres, check pg_stat_activity and pg_locks for long-running, lock-waiting or idle-in-transaction sessions from payments, and end the ones blocking others. 2) Restart payments to drop stuck connections, then confirm /charge latency drops well under 2000 ms and the gateway and checkout error rates fall. 3) If it's still slow, raise the payments DB pool max above 5 and look at the /charge query plan. Don't just raise the timeouts. Follow-up: fix checkout 5.12.0's missing config.payments block or roll checkout back to 5.11.4 to stop the separate TypeError 500s.",
+    "confidence": 0.85,
+    "verification": "log_search payments (5 min): every GET /charge from 19:51:06.653Z to 19:51:28.723Z returned 200 in 2510–2530 ms. The last 'connection pool exhausted (5/5 in use)' 503 was at 19:50:20.978Z. Logs specialist: gateway 'upstream timeout after 2000ms calling http://checkout:8080' and checkout 'upstream timeout after 2000ms calling http://payments:8080', both starting at 19:51:06. Metrics: payments p95/p99 2523/2530 ms. Gateway and checkout p95 about 2007–2014 ms. Error rates: gateway 73.7% (160/217), checkout 73.4% (160/218), payments 16.5% (28/170). Pools 0/5 everywhere, disk 41%. deploy_history: no deploys in the last 60 min. Gateway 2.4.1 (about 4 days ago) set the 2000 ms upstream timeout.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-03T19:51:57.335Z",
+  "ms": 29139
+}

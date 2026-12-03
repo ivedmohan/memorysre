@@ -1,0 +1,156 @@
+{
+  "id": "INC-1005-tiered-r1-tiered-mx7z5nfv",
+  "ticketId": "INC-1005-tiered-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "checkout failing with price mismatch between order and charge",
+  "startedAt": "2026-12-03T19:55:40.651Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 16,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 16,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 1,
+      "args": {
+        "service": "gateway",
+        "limit": 3
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7562,
+      "args": {
+        "symptom": "checkout failing with price mismatch between order and charge"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "contains": "cache",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "contains": "price",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 30415,
+    "output": 3976,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "3eaa06bf46fc405aa4dc1c52d637324b",
+  "recall": {
+    "outcome": "miss",
+    "evidence": [
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":1560,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":5860,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":8740,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 789,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.482,
+        "outcome": "miss",
+        "ms": 743,
+        "chars": 2373
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 9,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 210,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "cache_stale",
+    "rootCause": "The amount charged is built from stale cached prices. Each item is charged $5 below the current catalog price: sku-2 was charged 4499 against a catalog price of 4999, and sku-1 was charged 1499 against 1999. Checkout's total check rejects the order with a 500, and gateway passes it on as a 502. Payments 3.8.2 answers GET /charge 200 with no errors, so it is just charging the amount it was given. The likely source is checkout 5.11.4, which raised the price cache TTL from 60s to 300s. With a longer TTL, a recent catalog price change keeps being served from cache. This is inferred: no cache or price-update log lines were found.",
+    "fix": "Clear (flush) checkout's price cache now so it reloads current catalog prices, and confirm the mismatch errors stop. Then put the price cache TTL back from 300s to 60s by reverting the 5.11.4 config change. Don't roll back to before 5.11.4, because that would also undo 5.12.0's config.payments block. If cached prices must stay, make catalog price updates clear the cache.",
+    "confidence": 0.55,
+    "verification": "Logs: \"upstream 500: total mismatch: charged 4499 for sku-2, catalog says 4999\" and \"charged 1499 ... catalog says 1999\". At the same moments, payments returns GET /charge 200. Metrics: checkout error rate 71.2% (215/302) matches gateway at 71.4% (215/301), while payments is at 14.5% (35/242); connection pools are idle (0/5) and disk is at 41%. Deploy history: checkout 5.11.4 raised the price cache TTL from 60s to 300s, and there were no deploys in the last 60 minutes. Searches for \"cache\" and \"price\" over the last 60 minutes returned 0 lines, so the stale-cache mechanism is inferred, not seen in logs.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:56:16.960Z",
+  "ms": 36309
+}

@@ -1,0 +1,111 @@
+{
+  "id": "INC-1007-none-r1-none-mx7yrvhp",
+  "ticketId": "INC-1007-none-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "none",
+  "question": "gateway reports upstream 500 TypeError from checkout",
+  "startedAt": "2026-12-03T19:44:57.901Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 5,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 6,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 17,
+      "args": {
+        "service": "gateway",
+        "limit": 3
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "limit": 3
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8132,
+      "args": {
+        "symptom": "gateway reports upstream 500 TypeError from checkout"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 0,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "contains": "TypeError",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 12,
+      "args": {
+        "service": "checkout",
+        "limit": 3
+      }
+    }
+  ],
+  "tokens": {
+    "input": 35461,
+    "output": 3870,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "bad_deploy",
+    "rootCause": "checkout 5.12.0 (arjun, deployed 2026-12-02T17:55Z) reads payment timeouts from a new config.payments block. The object that should hold that block is undefined at runtime, so GET /checkout throws \"TypeError: Cannot read properties of undefined (reading 'payments')\" and returns 500 in 0–1ms, before it ever calls payments. gateway passes these on as 502s: gateway has 62 errors and checkout has 62. Not confirmed: the errors started about 25.8h after the deploy, not right after it. That points to a config reload, a pod restart or a rarely used code path setting off the bug. I did not find out when the errors began or what set them off.",
+    "fix": "Roll back checkout from 5.12.0 to 5.11.4. Then check that the checkout 500 rate drops. Before deploying 5.12.0 again, add the config.payments block to the live checkout config, or a guard/default for when it's missing. Separately, look at the earlier payments pool-exhaustion log (5/5 in use at 19:44:36) and the gateway 2000ms timeouts. Neither causes the TypeError.",
+    "confidence": 0.8,
+    "verification": "log_search, checkout errors: 24 matches. The newest, at 2026-12-03T19:44:57Z, are all on version 5.12.0: \"TypeError: Cannot read properties of undefined (reading 'payments')\", 500 in 0–1ms. deploy_history: checkout 5.12.0 change_summary is \"read payment timeouts from config.payments (new config block)\", and the version before it is 5.11.4. Metrics: checkout error rate 72.1% (62/86) vs gateway 72.9% (62/85), so gateway is passing on checkout's errors. All pools are idle (0/5) and disk is 41%, so it isn't saturation or a full disk.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:45:27.728Z",
+  "ms": 29827
+}

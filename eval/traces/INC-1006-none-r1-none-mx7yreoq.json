@@ -1,0 +1,93 @@
+{
+  "id": "INC-1006-none-r1-none-mx7yreoq",
+  "ticketId": "INC-1006-none-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "none",
+  "question": "customers can add to cart but payment never completes",
+  "startedAt": "2026-12-03T19:44:36.122Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "deploy_history",
+      "ms": 8,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 31,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 31,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 9,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7217,
+      "args": {
+        "symptom": "customers can add to cart but payment never completes"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 19864,
+    "output": 3217,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 9,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments Postgres connection pool is full (5/5 in use). Calls to /charge wait for a free connection and then fail with 503 \"connection pool exhausted (5/5 in use)\". Checkout passes this on to gateway as a 502, or as a 504 when its 2000ms timeout runs out first. Add-to-cart doesn't use payments, so only the payment step fails. No deploys in the last 60 minutes.",
+    "fix": "Raise the payments DB pool size above 5 (check Postgres max_connections has room), then restart payments to free the stuck connections. Check payments for long-running or leaked queries holding connections. Separately, file a follow-up on checkout: it charged $5 below catalog price for sku-1 and sku-2 (likely a stale price cache, so clear checkout's price cache).",
+    "confidence": 0.8,
+    "verification": "metrics: payments pool 5/5 (gateway/checkout 0/5), payments p95 2523ms, checkout sent 74 requests but payments received 62. logs: payments GET /charge 503 \"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\" from 19:42:05Z, gateway \"upstream 502: upstream 503\", checkout \"upstream timeout after 2000ms calling http://payments:8080\". deploy_history: no deploys in the last 60 min. disk 41% everywhere.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:44:57.837Z",
+  "ms": 21715
+}

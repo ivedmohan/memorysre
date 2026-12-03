@@ -1,0 +1,147 @@
+{
+  "id": "INC-1006-tiered-r1-tiered-mx7z6gs7",
+  "ticketId": "INC-1006-tiered-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "tiered",
+  "question": "customers can add to cart but payment never completes",
+  "startedAt": "2026-12-03T19:56:18.679Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 16,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 19,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 19,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7625,
+      "args": {
+        "symptom": "customers can add to cart but payment never completes"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 21791,
+    "output": 3419,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 9,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "b0d1648fe69d476fb0b86234f551aa90",
+  "recall": {
+    "outcome": "miss",
+    "evidence": [
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":1561,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":5861,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":8741,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 531,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 3,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 1042,
+        "chars": 5699
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 10,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 210,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments database connection pool is full (5/5 in use), so payments rejects GET /charge with 503 (\"connection pool exhausted (5/5 in use)\") or responds too slowly (p99 2527ms). Checkout passes these failures on as 502s or as timeouts after 2000ms, and gateway returns 502/504. Add-to-cart doesn't call payments, so it still works. Gateway's 70.9% and checkout's 70.7% error rates (the same 222 errors) are payments failures passed up the chain. No deploys happened in the last 60 minutes.",
+    "fix": "Restart payments to free its connections, and raise the payments pool size above 5 (for example to 20) so it can handle the request volume. Then find what is holding connections: look for slow or long-held queries in Postgres from payments (pg_stat_activity). Separately, send the checkout price mismatch (sku-2 charged 4499 vs catalog 4999) to the commerce team as its own pricing/cache bug.",
+    "confidence": 0.82,
+    "verification": "Metrics: payments pool 5/5 in use while the other services are at 0/5; payments p99 2527ms; gateway (70.9%) and checkout (70.7%) share the same 222 errors. Logs: payments 'timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)' on GET /charge from 19:50:20Z to 19:56:18Z, passed on as checkout 'upstream 503' and gateway 502/504. Deploys: none in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:56:48.151Z",
+  "ms": 29472
+}

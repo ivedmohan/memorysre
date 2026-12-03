@@ -1,0 +1,113 @@
+{
+  "id": "INC-1007-tiered-r1-tiered-mx7z74yv",
+  "ticketId": "INC-1007-tiered-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "tiered",
+  "question": "gateway reports upstream 500 TypeError from checkout",
+  "startedAt": "2026-12-03T19:56:50.023Z",
+  "specialistsDispatched": false,
+  "toolCalls": [
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "contains": "reading 'payments'",
+        "sinceMinutes": 30,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 17775,
+    "output": 1405,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 3,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "ba1f13423df3443d9359793557494fe8",
+  "recall": {
+    "outcome": "hit",
+    "tier": "T2",
+    "evidence": [
+      {
+        "tier": "T2",
+        "score": 0.991472936760309,
+        "text": "INCIDENT FIX for payments (upstream_latency)\nSymptom: checkout requests hang then fail with 504\nRoot cause: The 504s happen because payments answers /charge too slowly. Its p95 is 2522ms and p99 is 2527ms, and logs show GET /charge returning 200 after about 2507-2519ms. That is longer than the 2000ms upstream timeout, so checkout gives up and returns 504 (\"upstream timeout after 2000ms calling http://payments:8080\", 60 matches in 30 min, latency 2006-2023ms). Gateway then times out on checkout at about 2s too (gateway p95 2007ms, checkout p95 2014ms). The recalled payments pool_exhausted fix does not explain this now: the pool reads 0/5 in use, and the only pool-exhaustion lines are an earlier short burst (latest 19:52:33). No deploys in the last 60 min. Separate, non-504 fault: checkout 5.12.0 throws \"TypeError: Cannot read properties of undefined (reading 'payments')\" (60 matches, instant 500s), because the config.payments block is missing. 60 is exactly the checkout-to-payments request gap (278 vs 218). Checkout also shows 49 log write errors, not yet investigated.\nFix: Now: (1) Find out why payments /charge takes about 2.5s. Look for slow Postgres queries or lock waits on the charge path (check pg_stat_activity, and the idempotency-key lookup added in 3.8.2). Restart payments if a stuck query or connection is holding it up. (2) As a stopgap, have checkout and gateway allow more than payments' p95: raise the 2000ms upstream timeout from gateway 2.4.1 (e.g. to 3000ms), or roll gateway back to its previous version. (3) Secondary fault: add the missing config.payments block to checkout's config, or roll checkout back from 5.12.0 to 5.11.4. This stops the instant 500 TypeErrors and makes sure checkout's payments timeout comes from config. Then look into checkout's 49 log write errors.\nVerified by: metrics_query payments: p95 2522ms, p99 2527ms, error_rate 0.161 (35/218), pool_in_use 0/5, disk 41%. Specialists: checkout 0.730 (203/278) and gateway 0.733 (203/277) errors; checkout p95 2014ms, gateway p95 2007ms; payments logs GET /charge 200 at about 2507-2519ms; deploy_history shows no deploys in 60 min. log_search checkout \"upstream timeout after 2000ms\": 60 matching 504s (19:42:49 to 19:54:14). log_search checkout \"reading 'payments'\": 60 TypeError 500s at 0-3ms on 5.12.0, equal to the 278-218 request gap. (confirmed by engineer-a)",
+        "id": "01c2d95c-1474-4481-8389-f31f531d3af4",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "8a3421a7-387c-4c38-9ad3-2cbc79097ce8"
+        }
+      },
+      {
+        "tier": "T2",
+        "score": 0.9756151516334723,
+        "text": "INCIDENT FIX for payments (pool_exhausted)\nSymptom: gateway shows 502s, payments error rate climbing\nRoot cause: The payments Postgres connection pool is full: all 5 of 5 connections are in use. New /charge requests get an instant 503 (\"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\"). Payments p95 latency is 2522ms, above the gateway's 2000ms upstream timeout (gateway 2.4.1), so slow charges also show up as gateway 504/502s. Checkout passes payment 503s on as 502s. Separate, smaller fault: checkout 5.12.0 throws \"TypeError: Cannot read properties of undefined (reading 'payments')\" because the new config.payments block is missing. That accounts for 48 instant 500s, which matches the 48 requests checkout received that never reached payments (254 vs 206). No deploys in the last 60 minutes, and disk is at 41%, so it is not full.\nFix: Now: restart payments to release the held connections and raise its pg pool max above 5, within Postgres max_connections. Then check payments for slow queries or connections that are never released, since p95 is 2522ms. Follow-up for the secondary fault: add the missing config.payments block to checkout's config, or roll checkout back from 5.12.0 to 5.11.4.\nVerified by: metrics: payments pool 5/5 in use, p95 2522ms / p99 2527ms; gateway 70.8% and checkout 70.5% errors (~179 each); payments 17%. log_search payments \"pool exhausted\": 35 matches of \"connection pool exhausted (5/5 in use)\" at 19:47:17, 19:50:20 and 19:52:33. log_search checkout \"reading 'payments'\": 48 TypeError 500s on version 5.12.0, which equals the 254-206 request gap. deploy_history: no deploys in the last 60 min. (confirmed by engineer-a)",
+        "id": "e2194ca0-6399-4bea-818c-dd6878b289f8",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "08c941c8-82f5-4981-b744-4c119fb072f8"
+        }
+      },
+      {
+        "tier": "T2",
+        "score": 0.9276670920432627,
+        "text": "INCIDENT FIX for checkout (bad_deploy)\nSymptom: checkout is hard down, 100% errors\nRoot cause: checkout v5.12.0 (deployed by arjun at 2026-12-02T17:55:42Z) changed how payment timeouts are read: they now come from a new config.payments block. On the running instances the parent config object is undefined. So the handler throws 'TypeError: Cannot read properties of undefined (reading 'payments')' and returns 500 in 0-3ms without ever calling payments. Gateway passes these on as 502s. The deploy is about 26h old, so the bug probably only appeared once instances restarted or a config push dropped the block; that timing is an inference and is not confirmed. Correction to the ticket: the error rate is 71.8% (191/266), not 100%. Pools are 0/5 and disk is at 41%, so neither is the cause. The other errors (2000ms timeouts, a payments pool-exhausted line, a total mismatch) are secondary and much less frequent.\nFix: Roll back checkout to 5.11.4. Or, to keep 5.12.0, add the missing config.payments block to checkout's config and restart checkout. Then make 5.12.0 fall back to defaults when config.payments is absent before redeploying it.\nVerified by: log_search on checkout for \"reading 'payments'\" (last 30 min): 60 matches, all version 5.12.0, status 500, latency 0-3ms, newest 19:53:14.444Z. deploy_history: 5.12.0's change_summary is \"read payment timeouts from config.payments (new config block)\", and the previous version is 5.11.4. Metrics: checkout at 71.8% errors and gateway at 72.1% (gateway is passing checkout's errors through); 60 checkout requests never reached payments; pools at 0/5. (confirmed by engineer-a)",
+        "id": "1702d8e3-fc67-41c0-98af-222e37721710",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "aaa46d9f-c0ef-4306-94f9-d3179226effe"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 1009,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 4,
+        "bestScore": 0.991,
+        "outcome": "hit",
+        "ms": 1447,
+        "chars": 7482
+      }
+    ],
+    "tokensApprox": 1426
+  },
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "bad_deploy",
+    "rootCause": "checkout 5.12.0 reads payment timeouts from a new config.payments block, but the parent config object is undefined on the running instances. The handler throws \"TypeError: Cannot read properties of undefined (reading 'payments')\" and returns 500 in 0-1ms without calling payments. Gateway reports these as upstream 500s. Past incident memory gives deploy details (5.12.0 replaced 5.11.4); this check did not re-read deploy_history.",
+    "fix": "Roll checkout back from 5.12.0 to 5.11.4. Or add the missing config.payments block to checkout's config and restart checkout. Before redeploying 5.12.0, make it fall back to defaults when config.payments is missing.",
+    "confidence": 0.85,
+    "verification": "log_search checkout contains \"reading 'payments'\" over the last 30 min: 72 matches. All 20 returned lines are version 5.12.0, status 500, latency 0-1ms. Newest at 2026-12-03T19:56:50.021Z, still happening, with earlier lines at 19:53:14.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-03T19:57:11.832Z",
+  "ms": 21809
+}

@@ -1,0 +1,99 @@
+{
+  "id": "INC-1002-stuff-r1-stuff-mx7yvdlg",
+  "ticketId": "INC-1002-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "checkout is hard down, 100% errors",
+  "startedAt": "2026-12-03T19:47:41.332Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 9,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 4,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 10,
+      "args": {
+        "sql": "SELECT name, upstreams, owner_team, runbook_url FROM service_catalog WHERE name='checkout'"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 2,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 4,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history WHERE service IN ('payments','gateway') ORDER BY deployed_at DESC LIMIT 6"
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8694,
+      "args": {
+        "symptom": "checkout is hard down, 100% errors (ticket INC-1002-stuff-r1)"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 1,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 30,
+        "limit": 20
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 1,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history WHERE service='checkout' ORDER BY deployed_at DESC LIMIT 3"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 33565,
+    "output": 4337,
+    "cacheRead": 0,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "bad_deploy",
+    "rootCause": "Checkout 5.12.0 (deployed 2026-12-02T17:55:42Z by arjun, 'read payment timeouts from config.payments (new config block)') crashes before calling payments with 'TypeError: Cannot read properties of undefined (reading 'payments')'. The config object it reads from is undefined in the running checkout, so the new config.payments block is missing. Requests fail in 0-1ms with a 500, and gateway passes the errors through. This deploy is about 26h old, and deploy_history shows no deploy in the last 60 min, so something recent probably exposed the missing config (a restart or config change). That trigger is not proven. Other errors in the same window are separate: a short payments pool-exhaustion burst (5/5 in use) at 19:47:17, gateway 2000ms upstream timeouts from 19:45:29 to 19:45:51, and 'total mismatch' price errors at 19:46:48-49.",
+    "fix": "Roll back checkout to 5.11.4 now. Or, if a config fix is faster, add the missing config.payments block (the payment timeouts) to checkout's config and restart checkout. Then confirm the TypeError stops and checkout's error rate falls. Follow-ups: (1) Find out what made the missing config.payments show up now (a restart or config edit), and make 5.12.0 fall back to defaults when the block is absent before redeploying. (2) Keep an eye on the payments pool (it was at 5/5 at 19:47:17). Raise the pool max and look for idle-in-transaction sessions if it happens again. (3) Send the 'total mismatch' charges (charged 4499 for sku-2, catalog 4999, plus a sku-1 mismatch of 1499 vs 1999) to the checkout owners to audit and refund.",
+    "confidence": 0.75,
+    "verification": "log_search checkout errors (last 30 min): 105 matched. The newest lines (19:47:41) are all checkout 5.12.0 'GET /checkout 500 0-1ms' with TypeError reading 'payments', meaning it fails before any upstream call. Older lines at 19:47:17 are 502s with payments 'connection pool exhausted (5/5 in use)'. Metrics: checkout 71.9% errors (105/146) and gateway 72.4% (105/145), passed through. Payments has only 21 errors (19.1%). Pools are at 0/5 on all services right now, and disk is 41% with no ENOSPC. deploy_history: checkout 5.12.0 on 2026-12-02T17:55:42Z added the config.payments block, previous version 5.11.4. No deploys in the last 60 min.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-03T19:48:12.881Z",
+  "ms": 31549
+}
