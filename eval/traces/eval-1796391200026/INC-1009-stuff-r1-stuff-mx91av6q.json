@@ -1,0 +1,37 @@
+{
+  "id": "INC-1009-stuff-r1-stuff-mx91av6q",
+  "ticketId": "INC-1009-stuff-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "stuff",
+  "question": "checkout stopped emitting logs and dashboards went blank",
+  "startedAt": "2026-12-04T13:43:29.378Z",
+  "specialistsDispatched": false,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 12,
+      "args": {
+        "service": "checkout"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 2063,
+    "output": 1594,
+    "cacheRead": 16690,
+    "cacheWrite": 8345
+  },
+  "turns": 3,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "disk_full",
+    "rootCause": "Checkout's disk is 100% full, so it can't write logs (log_write_errors_total = 1001). That is why its logs and dashboards went blank. This matches the past checkout disk_full incident. Checkout is also failing: error_rate 0.729 (4557 of 6255 requests), p95/p99 2016/2018ms. In the past incident the same ~2s stalls were most likely caused by checkout itself, blocked on writes to the full disk. Pool exhaustion is ruled out for checkout (pool 0/5). Not checked on this ticket: deploy_history, gateway and payments metrics, and a second sample showing whether log_write_errors_total is still rising.",
+    "fix": "Free space on checkout's volume now: delete or truncate old and rotated log files and anything else large. Confirm disk_used_pct drops and log_write_errors_total stops rising. Then do a rolling restart of checkout to clear stuck workers, and check that logs, dashboards and the error rate recover. Next: set up log rotation with size limits (or ship logs off the box) and add a disk-usage alert. If the 504s to payments continue after disk is freed, look at payments latency and the network path between checkout and payments.",
+    "confidence": 0.85,
+    "verification": "metrics_query checkout: disk_used_pct 100, log_write_errors_total 1001, error_rate 0.729 (4557/6255), p95/p99 2016/2018ms, pool 0/5, version 5.12.0. Matches past INCIDENT FIX for checkout (disk_full) confirmed by engineer-a.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-04T13:43:45.948Z",
+  "ms": 16570
+}

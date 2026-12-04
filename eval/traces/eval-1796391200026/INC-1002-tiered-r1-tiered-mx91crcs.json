@@ -1,0 +1,187 @@
+{
+  "id": "INC-1002-tiered-r1-tiered-mx91crcs",
+  "ticketId": "INC-1002-tiered-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "checkout is hard down, 100% errors",
+  "startedAt": "2026-12-04T13:44:57.724Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 18,
+      "args": {}
+    },
+    {
+      "name": "metrics_query",
+      "ms": 15,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 2,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 13,
+      "args": {
+        "service": "gateway",
+        "limit": 3
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 13,
+      "args": {
+        "service": "payments",
+        "limit": 3
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 23,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 13,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 26,
+      "args": {
+        "contains": "ENOSPC",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8954,
+      "args": {
+        "symptom": "checkout reported hard down; metrics show checkout/gateway 73.3% errors, payments 17.3% errors, all pools 0/5, checkout 1049 log write errors"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 10,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    }
+  ],
+  "tokens": {
+    "input": 35145,
+    "output": 4436,
+    "cacheRead": 8800,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "39a424b2c7e243e0a6d49e60419e79af",
+  "recall": {
+    "outcome": "weak",
+    "tier": "T2",
+    "evidence": [
+      {
+        "tier": "T2",
+        "score": 0.6332496460230203,
+        "text": "INCIDENT FIX for payments (pool_exhausted)\nSymptom: gateway shows 502s, payments error rate climbing\nRoot cause: The payments (v3.8.2) Postgres connection pool is full at 5/5. Payments rejects /charge immediately (503 in 0–1ms) with \"connection pool exhausted (5/5 in use)\". Checkout (v5.12.0) wraps that as a 502 and the gateway (v2.4.1) passes the 502 on. Because payments fails instantly, connections are probably being held or leaked rather than the database being slow. Nothing was deployed in the last 60 min. Unresolved: checkout logged 4704 errors against payments' 903, and checkout shows 1049 log write errors with disk at only 41%. Every checkout error line sampled shows the payments pool error, so this doesn't change the root cause, but the count gap is not explained.\nFix: Restart payments to free the held connections and recover now. Then raise payments' DB pool max above 5, and look for connection leaks (connections not released on error paths) before the pool fills again. Also check checkout's 1049 log write errors and confirm the config.payments block from 5.12.0 is present.\nVerified by: Metrics: payments pool 5/5 (full), p95 2515ms, error rate 15.5%; gateway and checkout pools 0/5, both at 72.8% errors. log_search for payments containing \"pool\": 903 matches, all \"GET /charge 503 0-1ms ... connection pool exhausted (5/5 in use)\". log_search for checkout errors: 4704 matches; every line sampled is \"502 upstream 503: ... connection pool exhausted (5/5 in use)\", logged 1–3ms after the matching payments line. Deploy history: no deploys in the last 60 min. (confirmed by engineer-a)",
+        "id": "9d5068ed-f928-4d57-92c4-ec835e9d93e1",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "cbb261bb-e0d3-43e7-959f-6aa1d6728c07"
+        }
+      },
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":2629,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":6929,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":9809,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 887,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.633,
+        "outcome": "weak",
+        "ms": 600,
+        "chars": 1611
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 9,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 613,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "bad_deploy",
+    "rootCause": "Checkout 5.12.0 reads payment timeouts from a new config.payments block. In the running checkout that block's parent object is undefined, so /checkout throws \"TypeError: Cannot read properties of undefined (reading 'payments')\" and returns 500 in 0–1ms without ever calling payments. Gateway 2.4.1 passes these on as \"502 upstream 500\". This is not the recalled payments pool exhaustion: all pools read 0/5 and disk is at 41%. The 5.12.0 deploy was about 44h ago and nothing was deployed in the last 60 min, so what broke now is the config that 5.12.0 depends on, not a fresh rollout. Secondary issues still open: payments p95 is 2515ms against a 2000ms timeout, and payments logged 556 earlier pool-exhausted 503s, its last error at 13:44:56. Checkout's 1049 log write errors are also unexplained.",
+    "fix": "Roll back checkout to 5.11.4, which doesn't read config.payments. Or restore the config.payments block in checkout's config and restart checkout. Then confirm the TypeError stops in checkout's error logs and checkout's error rate falls. After that, look at payments' 2.5s p95 against the 2000ms timeout and at checkout's 1049 log write errors.",
+    "confidence": 0.8,
+    "verification": "metrics_query: checkout 5.12.0 error_rate 0.733 (4871/6641), gateway also 0.733 with the same 4871 errors, payments 0.173. Every pool_in_use is 0/5 and disk is at 41%, which rules out the recalled pool-exhaustion fix. log_search for checkout errors in the last 15 min: 2612 matches, all sampled lines \"GET /checkout 500 0-1ms\" with \"TypeError: Cannot read properties of undefined (reading 'payments')\". The logs specialist found gateway showing \"502 upstream 500\" (2643 lines). deploy_history: checkout 5.12.0 introduced the config.payments block. No deploys in the last 60 min.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:45:35.827Z",
+  "ms": 38103
+}

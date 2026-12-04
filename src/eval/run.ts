@@ -42,6 +42,10 @@ async function warm(n = 12) {
 interface Row { condition: MemoryMode; run: number; ticket: string; fault_class: string; repeat: boolean; variant: boolean; correct: boolean; reused: boolean; recall?: string; ms: number; tokens: number; toolCalls: number; turns: number; error?: string }
 const rows: Row[] = [];
 const outDir = path.resolve("eval/results");
+const file = path.join(outDir, `eval-${Date.now()}.json`);
+const traceDir = path.join(path.resolve("eval/traces"), path.basename(file, ".json")); // one folder of traces per results file
+/** Written after every ticket so a crash mid-eval (e.g. a Meko connect timeout) keeps the rows already paid for. */
+const writeResults = (partial: boolean) => fs.writeFileSync(file, JSON.stringify({ generated_at: new Date().toISOString(), partial, conditions, nTickets, runs, model: config.model, datapack: { id: datapackId, name: datapackName }, rows }, null, 2));
 fs.mkdirSync(outDir, { recursive: true });
 
 let datapackId = config.meko.datapackId;
@@ -70,10 +74,11 @@ for (let run = 1; run <= runs; run++) {
       const mem = repeat ? memB : memA;
       await fault(t.inject.service, t.inject.name, true);
       await warm();
-      const trace: Trace = await investigate({ ticketId: `${t.id}-${condition}-r${run}`, question: t.symptom, memoryMode: condition, meko, memory: mem, engineer: mem.engineer, pastFixesForStuffing: pastFixes, traceDir: path.resolve("eval/traces") });
+      const trace: Trace = await investigate({ ticketId: `${t.id}-${condition}-r${run}`, question: t.symptom, memoryMode: condition, meko, memory: mem, engineer: mem.engineer, pastFixesForStuffing: pastFixes, traceDir: traceDir });
       await fault(t.inject.service, t.inject.name, false);
       const correct = trace.diagnosis?.faultClass === t.fault_class && trace.diagnosis?.service === t.inject.service;
       rows.push({ condition, run, ticket: t.id, fault_class: t.fault_class, repeat, variant: t.variant, correct, reused: Boolean(trace.diagnosis?.reusedMemory), recall: trace.recall ? `${trace.recall.outcome}@${trace.recall.tier ?? "-"}` : undefined, ms: trace.ms ?? 0, tokens: trace.tokens.input + trace.tokens.cacheRead + trace.tokens.output, toolCalls: trace.toolCalls.length, turns: trace.turns, error: trace.error });
+      writeResults(true);
       console.log(`[${condition} r${run}] ${t.id} ${t.fault_class}${t.variant ? "*" : ""} repeat=${repeat} correct=${correct} reused=${trace.diagnosis?.reusedMemory ?? "-"} recall=${rows.at(-1)!.recall ?? "-"} ${trace.ms}ms ${rows.at(-1)!.tokens}tok ${trace.toolCalls.length} calls${trace.error ? " ERROR " + trace.error.slice(0, 80) : ""}`);
       if (correct && trace.diagnosis) {
         // The human confirms (auto in eval). T0->T1 is automatic; T1->T2 promotion is the review gate, auto-approved here so the second engineer can hit it.
@@ -87,8 +92,7 @@ for (let run = 1; run <= runs; run++) {
   }
 }
 
-const file = path.join(outDir, `eval-${Date.now()}.json`);
-fs.writeFileSync(file, JSON.stringify({ generated_at: new Date().toISOString(), conditions, nTickets, runs, model: config.model, datapack: { id: datapackId, name: datapackName }, rows }, null, 2));
+writeResults(false);
 const summary = conditions.map((c) => {
   const rs = rows.filter((r) => r.condition === c);
   const rep = rs.filter((r) => r.repeat), first = rs.filter((r) => !r.repeat);

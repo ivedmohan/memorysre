@@ -13,6 +13,9 @@ export interface ContextResult { matchQuality: string; agentHint: string; hits: 
 
 type ToolResult = { content?: Array<{ type: string; text?: string }>; structuredContent?: unknown; isError?: boolean };
 
+/** TCP/TLS-level failures worth retrying (Meko refused connects intermittently on 2026-12-04); never retries a Meko tool error. */
+const isTransportError = (e: any) => /fetch failed|ECONNRESET|UND_ERR|ETIMEDOUT|socket hang up/i.test(String(e?.message) + String(e?.cause?.code ?? ""));
+
 export class Meko {
   private client?: Client;
   readonly datapackId: string;
@@ -31,9 +34,14 @@ export class Meko {
     const transport = new StreamableHTTPClientTransport(new URL(config.meko.url), {
       requestInit: { headers: { Authorization: `Bearer ${config.meko.apiKey}`, "User-Agent": "memorysre/0.1" } },
     });
-    this.client = new Client({ name: "memorysre", version: "0.1.0" });
-    await this.client.connect(transport);
-    return this;
+    for (let attempt = 1; ; attempt++) {
+      this.client = new Client({ name: "memorysre", version: "0.1.0" });
+      try { await this.client.connect(transport); return this; }
+      catch (e: any) {
+        if (!isTransportError(e) || attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 2000 * attempt));
+      }
+    }
   }
 
   async close() { await this.client?.close(); }
@@ -54,7 +62,15 @@ export class Meko {
     // Meko wants metadata as a JSON string, but plan as a real list (measured 2026-12-04).
     if (args.metadata && typeof args.metadata === "object") args = { ...args, metadata: JSON.stringify(args.metadata) };
     const payload = { ...args, ...(this.datapackId ? { datapack_id: this.datapackId } : {}) };
-    const res = (await this.client.callTool({ name, arguments: payload })) as ToolResult;
+    // Meko's MCP endpoint occasionally refuses the TCP connect (UND_ERR_CONNECT_TIMEOUT, measured 2026-12-04 mid-eval); retry transport errors only.
+    let res!: ToolResult;
+    for (let attempt = 1; ; attempt++) {
+      try { res = (await this.client.callTool({ name, arguments: payload })) as ToolResult; break; }
+      catch (e: any) {
+        if (!isTransportError(e) || attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 2000 * attempt));
+      }
+    }
     const text = (res.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n");
     if (res.isError) throw new Error(`meko ${name}: ${text.slice(0, 500)}`);
     let parsed: any = res.structuredContent;

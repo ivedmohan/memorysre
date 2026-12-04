@@ -1,0 +1,41 @@
+{
+  "id": "INC-1007-stuff-r1-stuff-mx919bk2",
+  "ticketId": "INC-1007-stuff-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "stuff",
+  "question": "gateway reports upstream 500 TypeError from checkout",
+  "startedAt": "2026-12-04T13:42:17.282Z",
+  "specialistsDispatched": false,
+  "toolCalls": [
+    {
+      "name": "log_search",
+      "ms": 16,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "contains": "TypeError",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 5811,
+    "output": 1632,
+    "cacheRead": 13442,
+    "cacheWrite": 6721
+  },
+  "turns": 3,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "bad_deploy",
+    "rootCause": "Checkout v5.12.0 reads payment timeouts from a `config.payments` block that is missing at runtime. Checkout throws \"TypeError: Cannot read properties of undefined (reading 'payments')\" and returns 500 in 0–1ms without calling payments. Gateway passes these on as \"upstream 500\". This matches the past checkout bad_deploy incident (5.12.0 added the config.payments read). This ticket did not check why the block is missing now; the earlier incident suggested a restart or config reload dropped it. Unconfirmed: I did not re-check deploy_history, metrics or payments pool state for this ticket.",
+    "fix": "Restore the `payments` block (payment timeouts) in checkout's runtime config and do a rolling restart of checkout. If you can't do that right away, roll checkout back from 5.12.0 to the version before it (deploy_history has the number). Then add a null-safe default for `config.payments` before redeploying 5.12.x. Afterwards, check whether the payments pool problem seen in the earlier incident is back.",
+    "confidence": 0.85,
+    "verification": "log_search checkout level=error contains 'TypeError' over the last 60 min: 906 matches. All are checkout v5.12.0 \"GET /checkout 500\" in 0–1ms with \"TypeError: Cannot read properties of undefined (reading 'payments')\". Latest at 2026-12-04T13:42:20.165Z, so it is still happening. Matches the past INCIDENT FIX for checkout (bad_deploy).",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-04T13:42:32.967Z",
+  "ms": 15685
+}

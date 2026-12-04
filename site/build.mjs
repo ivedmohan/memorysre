@@ -16,7 +16,7 @@ const slim = (t) => ({
   diagnosis: t.diagnosis, error: t.error, mekoConversationId: t.mekoConversationId, learned: t.learned,
 });
 const load = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => slim(JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"))));
-const evalTraces = load(path.join(root, "eval/traces")).filter((t) => t.ticketId.endsWith("-r1"));
+const evalTraces = load(path.join(root, "eval/traces", path.basename(resultsFile, ".json"))).filter((t) => t.ticketId.endsWith("-r1")); // traces of this run only
 const demoTraces = load(path.join(root, "traces")).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 const out = {
   built_at: new Date().toISOString(), results_file: path.relative(root, resultsFile), results, tickets: tickets.map(({ id, service, title, symptom, fault_class, inject, variant }) => ({ id, service, title, symptom, fault_class, inject, variant })),

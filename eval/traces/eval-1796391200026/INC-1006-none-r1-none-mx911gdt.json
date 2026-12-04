@@ -1,0 +1,100 @@
+{
+  "id": "INC-1006-none-r1-none-mx911gdt",
+  "ticketId": "INC-1006-none-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "none",
+  "question": "customers can add to cart but payment never completes",
+  "startedAt": "2026-12-04T13:36:10.289Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 19,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 20,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 10,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 7,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7575,
+      "args": {
+        "symptom": "customers can add to cart but payment never completes"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 6,
+      "args": {
+        "service": "payments"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 17210,
+    "output": 3296,
+    "cacheRead": 7040,
+    "cacheWrite": 0
+  },
+  "turns": 10,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments Postgres connection pool is full (5/5 in use). Payments GET /charge calls fail right away with 503 \"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\". Checkout passes this up as 502 and gateway passes it to clients as 502. Add-to-cart doesn't use payments, so it still works, but payment never completes. No deploys in the last 60 minutes. Disk is 41%, so it isn't a full disk.",
+    "fix": "Restart the payments service to release its held connections and raise the payments pool max above 5. Then check payments for leaked or long-held connections (for example on the /charge path) so the pool doesn't fill up again.",
+    "confidence": 0.85,
+    "verification": "metrics_query(payments): pool_in_use 5 / pool_max 5, error_rate 0.156, p95 2515ms, disk_used_pct 41. Logs: payments 503 \"connection pool exhausted (5/5 in use)\" passed up as checkout 502 \"upstream 503\" and gateway 502 for the same request. Gateway and checkout both have a 68.4% error rate. deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:36:33.145Z",
+  "ms": 22856
+}

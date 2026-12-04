@@ -48,15 +48,15 @@ Replays the ticket set under three conditions (stateless, context stuffing, tier
 
 Live replay of these runs: **https://memorysre.vercel.app** (static page built from the committed results and traces by `node site/build.mjs`; nothing on it is typed by hand).
 
-Measured 2026-12-04 at commit a8a9fc3, 10 generated tickets per condition (5 first-time, 5 repeats of the same fault class, repeats seen by the other engineer), Opus 5.5, one run. Rows: `eval/results/eval-1796327928639.json`; per-call traces: `eval/traces/`.
+Measured 2026-12-04 with the code at this commit (lead tool budget and prompt caching on), 10 generated tickets per condition (5 first-time, 5 repeats of the same fault class, repeats seen by the other engineer), Opus 5.5, one run, fresh Meko datapack. Rows: `eval/results/eval-1796391200026.json`; per-call traces: `eval/traces/eval-1796391200026/`. The earlier run at a8a9fc3 (`eval-1796327928639`) is kept alongside.
 
 | condition | accuracy | first-time tokens | repeat tokens | repeat tool calls | repeats that reused a fix |
 |---|---|---|---|---|---|
-| none (stateless) | 0.9 | 28,535 | 34,669 | 9 | 0 / 5 |
-| stuff (all past fixes in the prompt) | 1.0 | 40,257 | 37,291 | 4 | 4 / 5 |
-| tiered (MemorySRE on Meko) | 1.0 | 44,298 | 17,075 | 2 | 4 / 5 |
+| none (stateless) | 1.0 | 34,930 | 33,823 | 10 | 0 / 5 |
+| stuff (all past fixes in the prompt) | 1.0 | 38,015 | 36,116 | 6 | 4 / 5 |
+| tiered (MemorySRE on Meko) | 1.0 | 42,150 | 18,970 | 3 | 4 / 5 |
 
-Tool calls include the specialists' calls. The one `none` miss was an API refusal stop, now retried. The one tiered repeat that did not reuse memory was a paraphrase ("payment never completes" vs "502s, error rate climbing") that fell below Meko's knowledge-search cutoff; the fix is stored again with the new wording on resolve, so the next repeat hits. First-time tiered cost is higher than `none` because knowledge-search candidates are not fault-class discriminative (see GOTCHAS) and the lead verifies them; a per-call budget on the lead was added after this run and the numbers will be re-measured.
+Tool calls include the specialists' calls; averages are per ticket. On repeats, tiered uses 44% fewer tokens than stateless and 47% fewer than stuffing; the four tiered reuses each took exactly one tool call (9.7k to 18.3k tokens). The one tiered repeat that did not reuse memory is a paraphrase ("payment never completes" vs "502s, error rate climbing") that falls below Meko's knowledge-search cutoff, in both runs; the fix is stored again with the new wording on resolve, so the next repeat hits. Stuffing reuses often but still runs the specialists (6 calls on average), and its reuse rate swung between 1/5 and 4/5 across runs because nothing ranks the pasted fixes. First-time tiered cost is higher than stateless because knowledge-search candidates are not fault-class discriminative (see GOTCHAS) and the lead spends one call verifying them.
 
 ## Layout
 

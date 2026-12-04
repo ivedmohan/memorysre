@@ -1,0 +1,108 @@
+{
+  "id": "INC-1002-none-r1-none-mx90yh8k",
+  "ticketId": "INC-1002-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "checkout is hard down, 100% errors",
+  "startedAt": "2026-12-04T13:33:51.428Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 12,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 8,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 16,
+      "args": {
+        "sql": "SELECT name, upstreams, port, runbook_url FROM service_catalog WHERE name='checkout'"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 31,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 9,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 6,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history ORDER BY deployed_at DESC LIMIT 6"
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7443,
+      "args": {
+        "symptom": "checkout is hard down, 100% errors"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 5,
+        "limit": 10
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 15,
+      "args": {
+        "service": "checkout"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 20846,
+    "output": 3985,
+    "cacheRead": 7040,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "bad_deploy",
+    "rootCause": "Checkout v5.12.0 (deployed by arjun about 43.6h ago) reads payment timeouts from a new config.payments block. Since 2026-12-04T13:33:51Z, every /checkout request fails in 1ms with \"TypeError: Cannot read properties of undefined (reading 'payments')\". The config object that should hold payments is undefined, and the v5.12.0 code doesn't handle that. Before this, payments v3.8.2 was logging \"connection pool exhausted (5/5 in use)\" and checkout calls were timing out at about 2s. Payments stopped logging at 13:33:51.242Z, and the TypeError started about 170ms later. My read is that the payments failure sent checkout into a code path that crashes on the missing config. Two points are unconfirmed: why the config is undefined (there could be an unrecorded config change) and why payments went quiet.",
+    "fix": "Roll back checkout to 5.11.4, the version before the config.payments change, to stop the crashes now. Then check that the payments config block is present in checkout's deployed config, and confirm payments is up and its pool is healthy. If its pool is still exhausted, restart payments and/or raise its pool size above 5.",
+    "confidence": 0.6,
+    "verification": "log_search (checkout, error, last 5m): 439 matches, all \"GET /checkout 500 1ms\" with \"TypeError: Cannot read properties of undefined (reading 'payments')\" on version 5.12.0. metrics_query checkout: error_rate 0.671 (2531/3773), p95 2015ms, pool 0/5, disk 41%. Error rate is 67% overall, not 100%, but the latest logs show every request failing. Deploy history: checkout 5.12.0 is the newest deploy (43.6h ago) and added config.payments. Nothing was deployed in the last 60 minutes. Logs agent: payments had earlier pool-exhaustion errors (5/5) and its last log line was at 13:33:51.242Z.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:34:19.616Z",
+  "ms": 28188
+}

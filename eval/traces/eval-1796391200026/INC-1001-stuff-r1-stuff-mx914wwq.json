@@ -1,0 +1,93 @@
+{
+  "id": "INC-1001-stuff-r1-stuff-mx914wwq",
+  "ticketId": "INC-1001-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "gateway shows 502s, payments error rate climbing",
+  "startedAt": "2026-12-04T13:38:51.674Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 11,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 8,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 22,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 10,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7541,
+      "args": {
+        "symptom": "gateway shows 502s, payments error rate climbing"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 15529,
+    "output": 3257,
+    "cacheRead": 5280,
+    "cacheWrite": 0
+  },
+  "turns": 9,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments DB connection pool is full (5/5 in use). Payments rejects /charge with 503 (\"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\"), and its p95/p99 is about 2.5s, longer than checkout's and gateway's ~2s timeouts. Checkout turns these failures into 502s, and gateway passes them on as 502s. Checkout and gateway error counts (3,537 each, 70.1%) are higher than payments' own count (647, 15%) because the slow requests time out at the callers. No deploy in the last 60 minutes.",
+    "fix": "Raise the payments DB pool size above 5 (and check Postgres max_connections can take it), then do a rolling restart of payments to clear stuck connections. Then check for long-running or idle-in-transaction Postgres sessions held by payments.",
+    "confidence": 0.85,
+    "verification": "metrics: payments pool 5/5 in use, p95/p99 2514/2517ms; gateway/checkout pools 0/5, disk 41% on all three. logs: payments v3.8.2 logs \"connection pool exhausted (5/5 in use)\" on GET /charge 503; checkout logs \"upstream 503\" and returns 502; gateway logs \"upstream 502: upstream 503\". deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:39:13.970Z",
+  "ms": 22296
+}

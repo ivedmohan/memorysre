@@ -1,0 +1,119 @@
+{
+  "id": "INC-1008-none-r1-none-mx9130dc",
+  "ticketId": "INC-1008-none-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "none",
+  "question": "gateway timing out at 2s on every checkout",
+  "startedAt": "2026-12-04T13:37:22.848Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 20,
+      "args": {}
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 15,
+      "args": {
+        "sql": "SELECT name, upstreams, slo_p95_ms, port FROM service_catalog"
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 2,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 23,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 11,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 9113,
+      "args": {
+        "symptom": "gateway timing out at 2s on every checkout"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 5,
+        "limit": 10
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 12,
+      "args": {
+        "service": "payments"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 20591,
+    "output": 4263,
+    "cacheRead": 7040,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "payments' GET /charge has slowed to about 2.5s per call (p95 2515ms, p99 2518ms). Recent log lines show status 200 with latency_ms 2506–2516. That's longer than checkout's 2000ms timeout to payments. Checkout logs \"upstream timeout after 2000ms calling http://payments:8080\", and gateway then times out on checkout at 2000ms. The gateway and checkout error rates are the same (0.704), which is consistent with this chain. The earlier \"connection pool exhausted (5/5 in use)\" errors in payments (last at 13:36:33Z) look like a side effect of slow calls holding connections, not the current cause: pool_in_use is now 0/5 and charges succeed, just slowly. No service was deployed in the last 60 minutes. The tools don't show why /charge is slow; its Postgres queries are the most likely place, but that's unverified.",
+    "fix": "1) Look at payments' /charge path and its Postgres (slow queries, locks, DB latency) and fix whatever is adding about 2.5s per call. 2) Stopgap, unverified: restart payments to clear any stuck state. Before restarting, capture slow-query and lock info from Postgres, because a restart would erase it. 3) Stopgap: shorten checkout's payment timeout so it fails fast instead of hitting the gateway's 2s limit. Also make sure checkout 5.12.0 has its new config.payments block. Separately, look into checkout's 664 log_write_errors_total; disk is only 41% used, so they're not from a full disk.",
+    "confidence": 0.6,
+    "verification": "metrics_query(payments): latency_p95_ms 2515, p99 2518, p50 13, pool_in_use 0/5, error_rate 0.159. log_search(payments, last 5 min): /charge returns 200 at 2506–2516ms. Logs specialist: checkout \"upstream timeout after 2000ms calling payments\" (2609 hits), gateway timeouts on checkout (2641 hits). Metrics specialist: gateway p95 2007ms, error_rate 0.704 on both gateway and checkout. Deploys specialist: no deploy in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:37:54.251Z",
+  "ms": 31403
+}

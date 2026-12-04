@@ -1,0 +1,93 @@
+{
+  "id": "INC-1006-stuff-r1-stuff-mx918ss7",
+  "ticketId": "INC-1006-stuff-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "stuff",
+  "question": "customers can add to cart but payment never completes",
+  "startedAt": "2026-12-04T13:41:52.951Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 18,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 7,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 19,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 19,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 22,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 12,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7364,
+      "args": {
+        "symptom": "customers can add to cart but payment never completes"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 15809,
+    "output": 3656,
+    "cacheRead": 12014,
+    "cacheWrite": 6007
+  },
+  "turns": 9,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments DB connection pool is full (5/5 in use). Payments v3.8.2 rejects GET /charge right away with 503 \"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\" in 0–1ms. Its p95/p99 is about 2.5s, which is longer than checkout's and gateway's ~2s timeouts. Checkout v5.12.0 turns these failures into 502s, and gateway v2.4.1 passes them on as 502 \"upstream 502: upstream 503\". That's why carts work but payment never finishes. Gateway and checkout each show 71.4% errors (4161), compared with payments' 15%, because slow calls time out at the callers. This matches the earlier payments pool_exhausted incident. Ruled out: a recent deploy (none in the last 60 min; newest is about 44h old) and disk (41% on all three). Checkout's config.payments lead from the 5.12.0 deploy doesn't fit: there are no TypeErrors, and every failure starts in payments.",
+    "fix": "Raise the payments DB pool size above 5, after checking that Postgres max_connections has room. Then do a rolling restart of payments to clear stuck connections. Next, look in pg_stat_activity for long-running or idle-in-transaction sessions held by payments and kill them. Afterwards, look into checkout's 961 log write errors separately.",
+    "confidence": 0.85,
+    "verification": "Metrics: payments pool 5/5 in use, p95/p99 about 2.5s, 15% errors; gateway and checkout at 71.4% (4161 errors each), pools 0/5, disk 41% on all three. Logs: payments v3.8.2 \"GET /charge 503\" with \"connection pool exhausted (5/5 in use)\"; checkout returns 502; gateway logs \"upstream 502: upstream 503\". Errors in the last 15 min: gateway 2559, checkout 2528, payments 440. deploy_history: no deploys in the last 60 min.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-04T13:42:17.238Z",
+  "ms": 24287
+}

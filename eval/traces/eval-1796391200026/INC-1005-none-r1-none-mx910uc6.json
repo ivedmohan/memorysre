@@ -1,0 +1,114 @@
+{
+  "id": "INC-1005-none-r1-none-mx910uc6",
+  "ticketId": "INC-1005-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "checkout failing with price mismatch between order and charge",
+  "startedAt": "2026-12-04T13:35:41.718Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 14,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 21,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 11,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "gateway",
+        "limit": 3
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 18,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 10,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8791,
+      "args": {
+        "symptom": "checkout failing with price mismatch between order and charge"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 12,
+      "args": {
+        "service": "checkout",
+        "contains": "cache",
+        "sinceMinutes": 60,
+        "limit": 10
+      }
+    }
+  ],
+  "tokens": {
+    "input": 26141,
+    "output": 3865,
+    "cacheRead": 7040,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "cache_stale",
+    "rootCause": "Checkout is charging prices from a stale cache that are below the current catalog price. Logs show 'total mismatch: charged 4499 for sku-2, catalog says 4999' and 'charged 1499 ... catalog says 1999': every charge is exactly 500 lower than the catalog, which fits an old price list being served. checkout 5.11.4 (meera, about 6.8 days ago) raised the price cache TTL from 60s to 300s, so stale prices can last up to 5 minutes after a price change. No deploy happened in the last 60 minutes, so this is not a fresh bad deploy. The gateway's 502s are checkout's 500s passed through.",
+    "fix": "Clear (flush) checkout's price cache now so orders reload current catalog prices. Then set the price cache TTL back from 300s to 60s, or invalidate the cache whenever prices change. Check whether catalog prices changed shortly before the mismatches began (about 13:35:41Z).",
+    "confidence": 0.6,
+    "verification": "log_search (via logs specialist): checkout v5.12.0 returns 500 with 'total mismatch: charged 4499 for sku-2, catalog says 4999' and 'charged 1499 ... catalog says 1999', starting about 13:35:41Z. deploy_history: no deploys in the last 60 min; checkout 5.11.4 raised price cache TTL 60s->300s. metrics: pools at 0/5 and disk at 41%, which rules out pool exhaustion and full disk. log_search for 'cache' in checkout over 60 min returned 0 lines, so there is no direct cache log evidence (checkout also logged 664 log-write errors, so its logs may be incomplete).",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:36:10.003Z",
+  "ms": 28285
+}

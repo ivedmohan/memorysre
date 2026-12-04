@@ -1,0 +1,110 @@
+{
+  "id": "INC-1001-none-r1-none-mx90xye9",
+  "ticketId": "INC-1001-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "gateway shows 502s, payments error rate climbing",
+  "startedAt": "2026-12-04T13:33:27.009Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 19,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 10,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 21,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 22,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 24,
+      "args": {
+        "service": "gateway",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 12,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7607,
+      "args": {
+        "symptom": "gateway shows 502s, payments error rate climbing"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 11,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 30
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 8,
+      "args": {
+        "service": "payments"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 24591,
+    "output": 3614,
+    "cacheRead": 5280,
+    "cacheWrite": 1760
+  },
+  "turns": 10,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "pool_exhausted",
+    "rootCause": "The payments (v3.8.2) Postgres connection pool is full (pool_in_use 5 of pool_max 5). New /charge requests fail with \"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\" and return 503. Checkout wraps the 503 and returns 502 (\"upstream 503: ...\"), and gateway passes the 502 on. No deploy in the last 60 minutes, so a deploy did not trigger this.",
+    "fix": "Restart payments to free the held connections, then raise the payments Postgres pool size above 5. Next, check Postgres for long-running or idle-in-transaction sessions from payments, which may be a connection leak in the /charge path. Watch whether pool_in_use returns to the limit.",
+    "confidence": 0.85,
+    "verification": "metrics_query(payments): pool_in_use=5, pool_max=5, error_rate=0.151, p95=2515ms, p99=2520ms. log_search(checkout, error, 15m): 2392 matches; all 30 returned lines are \"GET /checkout 502\" with error \"upstream 503: timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\". Logs specialist: payments logs GET /charge 503 first, then checkout, then gateway. Deploys specialist: no deploy in the last 60 min. Still open: checkout logged more errors than payments in 15m (2,362 vs 448), and checkout has 530 log write errors while its disk is 41% full. Neither is explained yet.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:33:51.372Z",
+  "ms": 24363
+}

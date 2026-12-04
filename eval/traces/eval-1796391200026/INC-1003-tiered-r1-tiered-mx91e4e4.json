@@ -1,0 +1,166 @@
+{
+  "id": "INC-1003-tiered-r1-tiered-mx91e4e4",
+  "ticketId": "INC-1003-tiered-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "checkout requests hang then fail with 504",
+  "startedAt": "2026-12-04T13:46:01.276Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 16,
+      "args": {}
+    },
+    {
+      "name": "metrics_query",
+      "ms": 15,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 27,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 14,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 14,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 12,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8952,
+      "args": {
+        "symptom": "checkout requests hang then fail with 504; gateway/checkout error rate 74.3%, p95 ~2s; payments 16.9% errors, p95 2515ms, pools all 0/5"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 6,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 10,
+        "limit": 10
+      }
+    }
+  ],
+  "tokens": {
+    "input": 32455,
+    "output": 4370,
+    "cacheRead": 8800,
+    "cacheWrite": 0
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "f728e82f51c14be1801dce750630299f",
+  "recall": {
+    "outcome": "hit",
+    "tier": "T2",
+    "evidence": [
+      {
+        "tier": "T2",
+        "score": 0.9124671859846907,
+        "text": "INCIDENT FIX for payments (pool_exhausted)\nSymptom: gateway shows 502s, payments error rate climbing\nRoot cause: The payments (v3.8.2) Postgres connection pool is full at 5/5. Payments rejects /charge immediately (503 in 0–1ms) with \"connection pool exhausted (5/5 in use)\". Checkout (v5.12.0) wraps that as a 502 and the gateway (v2.4.1) passes the 502 on. Because payments fails instantly, connections are probably being held or leaked rather than the database being slow. Nothing was deployed in the last 60 min. Unresolved: checkout logged 4704 errors against payments' 903, and checkout shows 1049 log write errors with disk at only 41%. Every checkout error line sampled shows the payments pool error, so this doesn't change the root cause, but the count gap is not explained.\nFix: Restart payments to free the held connections and recover now. Then raise payments' DB pool max above 5, and look for connection leaks (connections not released on error paths) before the pool fills again. Also check checkout's 1049 log write errors and confirm the config.payments block from 5.12.0 is present.\nVerified by: Metrics: payments pool 5/5 (full), p95 2515ms, error rate 15.5%; gateway and checkout pools 0/5, both at 72.8% errors. log_search for payments containing \"pool\": 903 matches, all \"GET /charge 503 0-1ms ... connection pool exhausted (5/5 in use)\". log_search for checkout errors: 4704 matches; every line sampled is \"502 upstream 503: ... connection pool exhausted (5/5 in use)\", logged 1–3ms after the matching payments line. Deploy history: no deploys in the last 60 min. (confirmed by engineer-a)",
+        "id": "9d5068ed-f928-4d57-92c4-ec835e9d93e1",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "cbb261bb-e0d3-43e7-959f-6aa1d6728c07"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 2539,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.912,
+        "outcome": "hit",
+        "ms": 640,
+        "chars": 1611
+      }
+    ],
+    "tokensApprox": 403
+  },
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "Payments (v3.8.2) is slow, not failing. Every recent /charge returns 200 but takes about 2506–2519ms. Checkout (v5.12.0) gives up on payments after 2000ms, so it logs \"upstream timeout after 2000ms calling http://payments:8080\". The gateway (v2.4.1) then times out at 2000ms on checkout and returns 504 (~2005ms). That explains the hang-then-504 pattern. The recalled pool-exhaustion fix no longer applies: all pools are 0/5, and payments' last pool-exhausted error was at 13:44:56. Nothing was deployed in the last 60 min. The logs don't show why each payments call takes about 2.5s; the likely suspect is the Postgres query or the DB, which hasn't been checked. Separately, checkout has 1049 log write errors with disk at 41%. That may explain some of the checkout failures that never reach payments, but it doesn't cause the 504s.",
+    "fix": "Find where payments' /charge spends its ~2.5s. Check Postgres for slow queries and locks (pg_stat_activity) and the payments DB/query path, then fix that bottleneck, for example by killing blocking or long-running queries. Restart payments only if the latency is stuck in the process. To stop the 504s right away, make sure checkout's config.payments block (added in 5.12.0) is present and the payments timeout is set correctly. Keep the timeouts in order (payments < checkout < gateway) rather than just raising them. Then look into checkout's 1049 log write errors.",
+    "confidence": 0.7,
+    "verification": "metrics_query: payments p95 2515ms / p99 2518ms, error rate 16.9%; gateway and checkout at 74.3% errors with p95 about 2006–2016ms; all pools 0/5 (this contradicts the recalled 5/5). log_search on payments over the last 10 min: 2094 matches, newest lines all \"GET /charge 200\" at 2506–2519ms. Logs specialist: gateway logs \"upstream timeout after 2000ms calling http://checkout:8080\", checkout logs the same against payments, and payments' last pool error was at 13:44:56. Deploy history: no deploys in the last 60 min.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:46:41.675Z",
+  "ms": 40399
+}

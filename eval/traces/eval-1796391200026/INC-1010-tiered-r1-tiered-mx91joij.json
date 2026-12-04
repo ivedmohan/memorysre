@@ -1,0 +1,101 @@
+{
+  "id": "INC-1010-tiered-r1-tiered-mx91joij",
+  "ticketId": "INC-1010-tiered-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "tiered",
+  "question": "customers see 'total mismatch' errors on checkout",
+  "startedAt": "2026-12-04T13:50:20.635Z",
+  "specialistsDispatched": false,
+  "toolCalls": [
+    {
+      "name": "log_search",
+      "ms": 14,
+      "args": {
+        "service": "checkout",
+        "contains": "mismatch",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 11303,
+    "output": 1747,
+    "cacheRead": 5280,
+    "cacheWrite": 0
+  },
+  "turns": 3,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "755439d51d4a4fd7ac1bc4dc184a9080",
+  "recall": {
+    "outcome": "hit",
+    "tier": "T2",
+    "evidence": [
+      {
+        "tier": "T2",
+        "score": 0.9835269351575624,
+        "text": "INCIDENT FIX for checkout (cache_stale)\nSymptom: checkout failing with price mismatch between order and charge\nRoot cause: Checkout (v5.12.0) rejects orders because the amount charged doesn't match the catalog. Its own logs show \"total mismatch: charged 1499 for sku-1, catalog says 1999\" and \"charged 4499 for sku-2, catalog says 4999\": 607 matches in 15 minutes, each returning 500 in about 20–30ms. Payments (3.8.2) returns 200 on /charge with no errors, so the charge succeeds but uses an amount exactly 500 lower than the current catalog price. A fixed offset on every SKU points to an outdated price being used for the charge, not broken arithmetic. The most likely source is checkout's price cache: 5.11.4 (meera, about 6.8 days ago) raised its TTL from 60s to 300s, so cached prices can stay up to 5 minutes behind a catalog price change. Nothing was deployed in the last 60 minutes. The mismatches started at 13:47:21, just after the earlier 504 timeouts stopped at 13:46:43. That would fit a catalog price update meeting a cached copy, but this is NOT directly confirmed: a search of checkout logs for \"cache\" returned 0 lines, and I didn't confirm where payments gets its amount. The recalled upstream_latency/504 fix doesn't apply because this is a different error.\nFix: 1) Flush checkout's price cache now, or do a rolling restart of checkout to clear the in-memory cache. Mismatch errors should stop within one request cycle. 2) Set the price cache TTL back to 60s with a config change, not a version rollback. Rolling back to before 5.11.4 would also remove the config.payments block added in 5.12.0. 3) If mismatches continue after the flush, the old price isn't in checkout's cache. Check where payments gets the amount (its own price data or a reused idempotency key with an old amount, since 3.8.2 added idempotency keys) and flush or correct that. 4) Refund or reconcile orders charged 1499/4499 instead of 1999/4999 since 13:47:21.\nVerified by: log_search checkout \"mismatch\" (15 min): 607 matches, newest 13:47:38 \"total mismatch: charged 4499 for sku-2, catalog says 4999\" / \"charged 1499 for sku-1, catalog says 1999\". Logs specialist: gateway shows 6425 copies of the same upstream 500, payments returns GET /charge 200, mismatches start 13:47:21. Metrics: gateway/checkout 73.2% errors, payments 16%, all pools 0/5. Deploys: none in 60 min; checkout 5.11.4 raised price cache TTL from 60s to 300s. Gap: checkout log search for \"cache\" returned 0, so the stale cache is inferred, not observed. (confirmed by engineer-a)",
+        "id": "14b2ed0b-c3fd-481f-8e0f-8dbea3cfaac2",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "614eef8f-ad8a-48cb-a5df-925cbed28497"
+        }
+      },
+      {
+        "tier": "T2",
+        "score": 0.953780862829102,
+        "text": "INCIDENT FIX for payments (pool_exhausted)\nSymptom: customers can add to cart but payment never completes\nRoot cause: The payments Postgres connection pool is full at 5/5. Every GET /charge fails fast (0–1ms) with 503 \"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\". Checkout passes this on as 502 (73.7% error rate), and gateway passes that on to customers, so the cart works but payment never completes. This started suddenly at 13:48:05.659Z. Payments p95/p99 is about 2.5s while checkout and gateway are about 2.0s, which suggests callers give up while payments still holds the connections. No deploy happened in the last 60 minutes, so a recent release did not trigger this. I have not confirmed what is holding the connections: payments has no warn logs in the last 30 minutes. A separate issue appears before 13:48:05: payments returned 500 \"total mismatch\" because checkout charged $5 under the catalog price (1499 vs 1999, 4499 vs 4999). That needs its own follow-up.\nFix: 1) Restart the payments service to release the held pool connections and restore charges right away. 2) If it fills up again, raise the payments DB pool size above 5 and set a connection acquire/statement timeout below checkout's ~2s timeout, so abandoned requests release their connections. 3) Check pg_stat_activity for long-running or idle-in-transaction sessions from payments to find what is holding connections. 4) Separately, open a follow-up with the commerce team on the checkout price mismatch (charged 1499 vs catalog 1999).\nVerified by: metrics: payments pool saturation 5/5, checkout and gateway pools 0/5, gateway and checkout error rate 73.7%, payments p95/p99 ~2.5s. log_search checkout error (5458 matches): every line is \"GET /checkout 502 ... upstream 503: timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\". Logs report: payments GET /charge returns 503 in 0–1ms starting 13:48:05.659Z. deploy_history: no deploys in the last 60 minutes. log_search payments warn, last 30 min: 0 matches, so the reason connections are held is still unconfirmed. (confirmed by engineer-b)",
+        "id": "11011749-7442-42a2-a981-0cc5060a8e89",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "dfdd64cf-acb9-406d-bad1-b69a18bc48e7"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 891,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 6,
+        "bestScore": 0.984,
+        "outcome": "hit",
+        "ms": 1154,
+        "chars": 11137
+      }
+    ],
+    "tokensApprox": 1170
+  },
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "cache_stale",
+    "rootCause": "Checkout v5.12.0 returns 500 \"total mismatch\" because the amount charged is exactly 500 below the current catalog price on every SKU (sku-1: charged 1499, catalog 1999; sku-2: charged 4499, catalog 4999). The same offset on every SKU suggests a stale price, not broken arithmetic. The most likely source is checkout's price cache, whose TTL was raised from 60s to 300s in 5.11.4 (from the recalled incident). That means a catalog price change can be served at the old price for up to 5 minutes. This is inferred, not confirmed: the past incident found no \"cache\" log lines, and where payments gets its amount was never checked.",
+    "fix": "1) Flush checkout's price cache now, or do a rolling restart of checkout to clear the in-memory cache. Mismatch errors should stop right away. 2) Set the price cache TTL back to 60s with a config change. Don't roll back the version, because that would also remove the 5.12.0 config.payments changes. 3) If mismatches continue after the flush, the old price is coming from payments (its own price data or a reused idempotency key from 3.8.2). Investigate and correct it there. 4) Reconcile or refund orders charged 1499/4499 instead of 1999/4999.",
+    "confidence": 0.8,
+    "verification": "log_search checkout contains \"mismatch\", last 15 min: 740 matches, all v5.12.0 GET /checkout 500 in 20–30ms. Newest at 13:50:24.963Z: \"total mismatch: charged 1499 for sku-1, catalog says 1999\", with \"charged 4499 for sku-2, catalog says 4999\" interleaved. This matches the recalled checkout cache_stale incident (same SKUs, same 500 offset, same version). The stale-cache source is still inferred, not seen directly in logs.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-04T13:50:44.323Z",
+  "ms": 23688
+}

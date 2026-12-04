@@ -1,0 +1,109 @@
+{
+  "id": "INC-1003-none-r1-none-mx90zlll",
+  "ticketId": "INC-1003-none-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "none",
+  "question": "checkout requests hang then fail with 504",
+  "startedAt": "2026-12-04T13:34:43.737Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 20,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 22,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 3,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 15,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 16,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 16,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 10,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8809,
+      "args": {
+        "symptom": "checkout requests hang then fail with 504"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 11,
+      "args": {
+        "service": "payments"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 25106,
+    "output": 3948,
+    "cacheRead": 7040,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "Payments GET /charge is slow, consistently about 2507–2516ms, but it still succeeds with status 200. Checkout calls payments with a 2000ms timeout, so it gives up and returns a 504 (\"upstream timeout after 2000ms calling http://payments:8080\"). The gateway also has a 2000ms timeout on checkout and passes the 504 on (\"upstream timeout after 2000ms calling http://checkout:8080\"). No deploy happened in the last 60 minutes, pools are idle (0/5) and disk is at 41%, so a bad deploy, pool exhaustion and a full disk are unlikely. Why /charge is slow is not confirmed. Payments p50 is 13ms but p95 is 2515ms, so the slowness is specific to the charge path, probably something /charge depends on.",
+    "fix": "Right now: restart payments (it has been up 972s) and check whether /charge latency drops below 2000ms. If it stays above 2000ms, briefly raise checkout's config.payments timeout to about 3000ms and gateway's upstream timeout to match, so charges that do succeed stop turning into 504s. Then trace /charge in payments to find the slow dependency it calls, which is where the ~2.5s comes from. Also confirm config.payments is set in checkout 5.12.0.",
+    "confidence": 0.7,
+    "verification": "metrics_query(payments): latency_p50_ms=13, latency_p95_ms=2515, latency_p99_ms=2520, pool_in_use=0/5, disk_used_pct=41. log_search(payments, last 15 min): the 10 newest lines are all \"GET /charge 200\" taking 2507–2516ms. The logs specialist found that checkout logs \"upstream timeout after 2000ms calling http://payments:8080\" and gateway logs \"upstream timeout after 2000ms calling http://checkout:8080\" with 504 at about 2005ms. The deploys specialist found no deploy in the last 60 minutes; the newest was checkout 5.12.0, about 43.6h ago.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:35:12.557Z",
+  "ms": 28820
+}

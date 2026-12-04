@@ -1,0 +1,113 @@
+{
+  "id": "INC-1003-stuff-r1-stuff-mx916liq",
+  "ticketId": "INC-1003-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "checkout requests hang then fail with 504",
+  "startedAt": "2026-12-04T13:40:10.226Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 14,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 34,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "gateway",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 19,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 11,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 8485,
+      "args": {
+        "symptom": "checkout requests hang then fail with 504"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 21,
+      "args": {
+        "service": "payments",
+        "level": "warn",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 8,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 28432,
+    "output": 4737,
+    "cacheRead": 9273,
+    "cacheWrite": 3091
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "Payments /charge is slow but not failing. It returns 200 in about 2508–2510ms (p95/p99 2515/2518ms), which is longer than checkout's 2000ms timeout to payments. Checkout gives up after 2000ms and returns 504 (\"upstream timeout after 2000ms calling http://payments:8080\", 3,865 matched error lines). Gateway also has a 2000ms timeout, so it times out at about the same moment and returns its own 504. Gateway and checkout have the same error count (3,870 each, 0.72 error rate); payments has 725 (0.161). This is not the earlier checkout config incident: no TypeError appears, only timeouts. It is also not pool exhaustion, since every pool shows 0/5 in use, and disk is 41% everywhere. Nothing was deployed in the last 60 minutes. The reason payments is slow is still unknown: payments logged no warnings in the last 60 minutes. The likeliest suspects are slow Postgres queries on /charge, which may involve the 3.8.2 idempotency-key lookup or the 3.8.1 Postgres driver upgrade to 8.13.",
+    "fix": "Bring payments /charge latency back under 2s. (1) On Postgres right now, look in pg_stat_activity / slow query logs for long-running /charge queries from payments, especially lookups on the idempotency key added in 3.8.2. Add the missing index or kill blocking sessions. (2) If nothing obvious turns up, do a rolling restart of payments. If latency stays around 2.5s, roll payments back from 3.8.2 to 3.8.1 (deploy_history has the exact version). (3) Don't just raise checkout's payments timeout above 2.5s: gateway also times out at 2000ms, so it would still return 504s. Later, set the timeouts so each caller waits longer than the service it calls (gateway > checkout > payments). Separately, look into checkout's 800 log write errors; they are not the cause of this incident.",
+    "confidence": 0.65,
+    "verification": "Logs: checkout v5.12.0 errors are all \"GET /checkout 504 ~2006–2017ms\" with \"upstream timeout after 2000ms calling http://payments:8080\" (3,865 matched). Gateway logs \"upstream timeout after 2000ms calling http://checkout:8080\". Payments recent lines are \"GET /charge 200\" at 2508–2510ms, with 0 warn lines in the last 60 minutes. Metrics: payments p95/p99 2515/2518ms; checkout 2016/2018ms; gateway 2007/2010ms; gateway and checkout at 0.72 error rate (3,870 each); payments 0.161 (725); pools 0/5 everywhere; disk 41%. deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:40:44.839Z",
+  "ms": 34613
+}

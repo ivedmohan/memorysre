@@ -1,0 +1,108 @@
+{
+  "id": "INC-1008-tiered-r1-tiered-mx91iikc",
+  "ticketId": "INC-1008-tiered-r1",
+  "engineer": "engineer-b",
+  "memoryMode": "tiered",
+  "question": "gateway timing out at 2s on every checkout",
+  "startedAt": "2026-12-04T13:49:26.268Z",
+  "specialistsDispatched": false,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 20,
+      "args": {}
+    }
+  ],
+  "tokens": {
+    "input": 8668,
+    "output": 1670,
+    "cacheRead": 5280,
+    "cacheWrite": 0
+  },
+  "turns": 3,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "e4664d4b2b744d7c8aa9015a0f59e4e3",
+  "recall": {
+    "outcome": "hit",
+    "tier": "T2",
+    "evidence": [
+      {
+        "tier": "T2",
+        "score": 0.9471313749088031,
+        "text": "INCIDENT FIX for payments (pool_exhausted)\nSymptom: customers can add to cart but payment never completes\nRoot cause: The payments Postgres connection pool is full at 5/5. Every GET /charge fails fast (0–1ms) with 503 \"timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\". Checkout passes this on as 502 (73.7% error rate), and gateway passes that on to customers, so the cart works but payment never completes. This started suddenly at 13:48:05.659Z. Payments p95/p99 is about 2.5s while checkout and gateway are about 2.0s, which suggests callers give up while payments still holds the connections. No deploy happened in the last 60 minutes, so a recent release did not trigger this. I have not confirmed what is holding the connections: payments has no warn logs in the last 30 minutes. A separate issue appears before 13:48:05: payments returned 500 \"total mismatch\" because checkout charged $5 under the catalog price (1499 vs 1999, 4499 vs 4999). That needs its own follow-up.\nFix: 1) Restart the payments service to release the held pool connections and restore charges right away. 2) If it fills up again, raise the payments DB pool size above 5 and set a connection acquire/statement timeout below checkout's ~2s timeout, so abandoned requests release their connections. 3) Check pg_stat_activity for long-running or idle-in-transaction sessions from payments to find what is holding connections. 4) Separately, open a follow-up with the commerce team on the checkout price mismatch (charged 1499 vs catalog 1999).\nVerified by: metrics: payments pool saturation 5/5, checkout and gateway pools 0/5, gateway and checkout error rate 73.7%, payments p95/p99 ~2.5s. log_search checkout error (5458 matches): every line is \"GET /checkout 502 ... upstream 503: timeout exceeded when trying to connect: connection pool exhausted (5/5 in use)\". Logs report: payments GET /charge returns 503 in 0–1ms starting 13:48:05.659Z. deploy_history: no deploys in the last 60 minutes. log_search payments warn, last 30 min: 0 matches, so the reason connections are held is still unconfirmed. (confirmed by engineer-b)",
+        "id": "11011749-7442-42a2-a981-0cc5060a8e89",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "dfdd64cf-acb9-406d-bad1-b69a18bc48e7"
+        }
+      },
+      {
+        "tier": "T2",
+        "score": 0.9225247507946138,
+        "text": "INCIDENT FIX for checkout (bad_deploy)\nSymptom: gateway reports upstream 500 TypeError from checkout\nRoot cause: Checkout 5.12.0 reads payment timeouts from a config.payments block whose parent object is undefined in the running checkout. So /checkout throws \"TypeError: Cannot read properties of undefined (reading 'payments')\" and returns 500 in about 1ms without calling payments. Gateway passes these on as upstream 500s. This matches a past checkout bad_deploy incident from memory (engineer-a confirmed that fix). This time I did not recheck deploy timing, pools or disk.\nFix: Roll back checkout to 5.11.4, which doesn't read config.payments. Or restore the config.payments block in checkout's config and restart checkout. Then confirm the TypeError stops in checkout's error logs and checkout's and gateway's error rates fall.\nVerified by: log_search(checkout, error, contains \"TypeError\", last 15 min): 650 matches. Every sampled line is version 5.12.0, \"GET /checkout 500 1ms\", latency_ms 1, error \"TypeError: Cannot read properties of undefined (reading 'payments')\". The newest is at 2026-12-04T13:48:46.634Z. This matches the recalled checkout bad_deploy fix. (confirmed by engineer-b)",
+        "id": "938d2a36-3776-4bd3-baaf-96f5cd655fec",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "e33957a3-ec56-41fa-9001-364ac746b666"
+        }
+      },
+      {
+        "tier": "T2",
+        "score": 0.9134303563295708,
+        "text": "INCIDENT FIX for payments (upstream_latency)\nSymptom: checkout requests hang then fail with 504\nRoot cause: Payments (v3.8.2) is slow, not failing. Every recent /charge returns 200 but takes about 2506–2519ms. Checkout (v5.12.0) gives up on payments after 2000ms, so it logs \"upstream timeout after 2000ms calling http://payments:8080\". The gateway (v2.4.1) then times out at 2000ms on checkout and returns 504 (~2005ms). That explains the hang-then-504 pattern. The recalled pool-exhaustion fix no longer applies: all pools are 0/5, and payments' last pool-exhausted error was at 13:44:56. Nothing was deployed in the last 60 min. The logs don't show why each payments call takes about 2.5s; the likely suspect is the Postgres query or the DB, which hasn't been checked. Separately, checkout has 1049 log write errors with disk at 41%. That may explain some of the checkout failures that never reach payments, but it doesn't cause the 504s.\nFix: Find where payments' /charge spends its ~2.5s. Check Postgres for slow queries and locks (pg_stat_activity) and the payments DB/query path, then fix that bottleneck, for example by killing blocking or long-running queries. Restart payments only if the latency is stuck in the process. To stop the 504s right away, make sure checkout's config.payments block (added in 5.12.0) is present and the payments timeout is set correctly. Keep the timeouts in order (payments < checkout < gateway) rather than just raising them. Then look into checkout's 1049 log write errors.\nVerified by: metrics_query: payments p95 2515ms / p99 2518ms, error rate 16.9%; gateway and checkout at 74.3% errors with p95 about 2006–2016ms; all pools 0/5 (this contradicts the recalled 5/5). log_search on payments over the last 10 min: 2094 matches, newest lines all \"GET /charge 200\" at 2506–2519ms. Logs specialist: gateway logs \"upstream timeout after 2000ms calling http://checkout:8080\", checkout logs the same against payments, and payments' last pool error was at 13:44:56. Deploy history: no deploys in the last 60 min. (confirmed by engineer-a)",
+        "id": "a7f5e862-f322-48ce-b828-583bb77dcdff",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "9bdec76e-792f-4923-aea8-d66e41617381"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 1980,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 6,
+        "bestScore": 0.947,
+        "outcome": "hit",
+        "ms": 1132,
+        "chars": 10446
+      }
+    ],
+    "tokensApprox": 1353
+  },
+  "diagnosis": {
+    "service": "payments",
+    "faultClass": "upstream_latency",
+    "rootCause": "Payments (v3.8.2) is slow, not out of connections. Its p95 is 2515ms and p99 is 2517ms. That is longer than the 2000ms timeout checkout uses when calling payments, and checkout's p95 of 2016ms reflects that cutoff. Gateway (v2.4.1) then times out on checkout at about 2s (p95 2006ms), so every slow checkout reaches customers as a gateway timeout. Gateway and checkout error rates are 74.7% and 74.8%. All pools are 0/5, so the top recalled match (payments pool exhausted at 5/5) does not apply. The current numbers fit the recalled payments upstream_latency incident. I have not checked why payments takes about 2.5s; the Postgres query path is the likely suspect. Separately, checkout has 1211 log write errors with disk at 41%. That is a side issue and does not cause the 2s timeouts.",
+    "fix": "1) Check Postgres right away. Look in pg_stat_activity for slow or blocked payments queries and locks, and kill any blocking or long-running sessions behind payments' /charge. 2) Restart payments only if the slowness turns out to be inside the payments process and not in the database. 3) Make sure checkout 5.12.0 has its config.payments block with the payments timeout set correctly. Keep the timeouts in order (payments < checkout < gateway) instead of just raising the gateway's 2s. 4) Look into checkout's log write errors as a separate follow-up.",
+    "confidence": 0.75,
+    "verification": "metrics_query (all services): payments p95 2515ms / p99 2517ms, error_rate 0.171, pool 0/5. Checkout p95 2016ms, error_rate 0.748, pool 0/5. Gateway p95 2006ms, error_rate 0.747, pool 0/5. All pools at 0/5 rules out pool exhaustion. Payments latency above the ~2s caller timeouts matches the recalled payments upstream_latency fix (confirmed by engineer-a). Checkout log_write_errors_total is 1211 (disk 41%), noted separately.",
+    "reusedMemory": true
+  },
+  "finishedAt": "2026-12-04T13:49:55.803Z",
+  "ms": 29535
+}

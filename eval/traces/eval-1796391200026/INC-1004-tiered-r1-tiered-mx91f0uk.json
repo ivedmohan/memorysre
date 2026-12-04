@@ -1,0 +1,145 @@
+{
+  "id": "INC-1004-tiered-r1-tiered-mx91f0uk",
+  "ticketId": "INC-1004-tiered-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "checkout stopped emitting logs and dashboards went blank",
+  "startedAt": "2026-12-04T13:46:43.340Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 14,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 13,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history ORDER BY deployed_at DESC LIMIT 10"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 27,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 15
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 10786,
+      "args": {
+        "symptom": "checkout stopped emitting logs and dashboards went blank"
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 9,
+      "args": {
+        "service": "checkout"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 28434,
+    "output": 3672,
+    "cacheRead": 7040,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "ab4e98b7e2534cd1a589e64f7a5bb60a",
+  "recall": {
+    "outcome": "miss",
+    "evidence": [
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":2631,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":6931,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":9811,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 625,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 2,
+        "bestScore": 0.317,
+        "outcome": "miss",
+        "ms": 687,
+        "chars": 3933
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 7,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 210,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "disk_full",
+    "rootCause": "Checkout's disk is 100% full, so it can no longer write logs (log_write_errors_total is rising: 1081 at the first read, 1134 at the second). Its last log line was at 2026-12-04T13:46:42.998Z, so the logs went silent and the dashboards went blank. Checkout is also failing requests: error_rate 0.739, p95 2016ms. Gateway's 504s (\"upstream timeout after 2000ms calling http://checkout:8080\") are checkout's failures passed upstream. Payments' own logs show fast 200s, and there are no deploys in the last 60 minutes. Pools are idle (0/5), so pool exhaustion is ruled out.",
+    "fix": "Free disk on the checkout host or volume now: delete or compress old rotated logs and temp files, or truncate the active log file. Then confirm log rotation and retention are working, or make the volume bigger. Restart checkout if it doesn't start writing logs again on its own. After that, check that disk_used_pct falls below 100, log_write_errors_total stops going up, and checkout logs and dashboards come back. Then recheck the checkout->payments timeouts and gateway 504s.",
+    "confidence": 0.8,
+    "verification": "metrics_query(checkout): disk_used_pct=100, log_write_errors_total=1134 (up from 1081 in the specialist report), error_rate=0.739, pool_in_use=0/5. The other services are at 41% disk with 0 log write errors. Log search: checkout's last line is at 13:46:42.998Z while payments kept logging until 13:46:50.783Z. deploy_history: no deploys in the last 60 minutes.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:47:19.949Z",
+  "ms": 36609
+}

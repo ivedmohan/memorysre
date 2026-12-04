@@ -1,0 +1,124 @@
+{
+  "id": "INC-1005-stuff-r1-stuff-mx9183v5",
+  "ticketId": "INC-1005-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "checkout failing with price mismatch between order and charge",
+  "startedAt": "2026-12-04T13:41:20.657Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 16,
+      "args": {}
+    },
+    {
+      "name": "log_search",
+      "ms": 21,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 8,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 18,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "gateway",
+        "limit": 3
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 22,
+      "args": {
+        "service": "checkout",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 12,
+      "args": {
+        "service": "payments",
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 9165,
+      "args": {
+        "symptom": "checkout failing with price mismatch between order and charge"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 29,
+      "args": {
+        "service": "checkout",
+        "contains": "mismatch",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 11,
+      "args": {
+        "service": "checkout",
+        "contains": "cache",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    }
+  ],
+  "tokens": {
+    "input": 31149,
+    "output": 4454,
+    "cacheRead": 14865,
+    "cacheWrite": 4955
+  },
+  "turns": 12,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "cache_stale",
+    "rootCause": "Checkout v5.12.0 rejects orders with HTTP 500 \"total mismatch: charged 1499 for sku-1, catalog says 1999\" (and \"charged 4499 for sku-2, catalog says 4999\"), 835 matches in 60 min. Both are exactly 500 cents short, a consistent per-SKU price difference, not random corruption. Gateway v2.4.1 passes these on as 502 \"upstream 500\". The most likely cause is a stale price cache in checkout: checkout 5.11.4 (meera, ~6.8 days ago) raised the price cache TTL from 60s to 300s, so checkout prices orders from cached prices while the catalog check sees the current price. The trigger is probably a catalog price change made outside a deploy. NOT confirmed: a checkout log search for 'cache' returned 0 lines, so no tool shows the cached value directly, and I found no record of a price change. Ruled out: a new deploy (none in the last 60 min); pool exhaustion right now (all pools 0/5; the payments 'pool exhausted' 503s stopped before 13:41:20); disk (41% everywhere). Payments does not log the mismatch. Side issues: checkout has 961 log write errors, and payments 3.8.2 idempotency keys could replay an old amount if the key ignores price, but that is less likely.",
+    "fix": "1) Clear/invalidate checkout's price cache now (or do a rolling restart of checkout to drop the in-memory cache). Then confirm the 'total mismatch' errors stop and the checkout error rate falls. 2) Check with the catalog/pricing owners whether sku-1/sku-2 prices changed recently (1499->1999, 4499->4999) and whether the cache was invalidated when they did. 3) Short-term: lower the checkout price cache TTL from 300s back to 60s, or add cache invalidation when catalog prices change. 4) If mismatches continue after the cache is cleared, look at payments 3.8.2 idempotency-key replay of old charge amounts. Separately, look into checkout's 961 log write errors.",
+    "confidence": 0.6,
+    "verification": "log_search checkout 'mismatch' (60 min): 835 matches, all checkout v5.12.0 'GET /checkout 500' in 17–35ms with 'total mismatch: charged 1499 for sku-1, catalog says 1999' / 'charged 4499 for sku-2, catalog says 4999'; latest at 13:41:34.296Z. log_search checkout 'cache': 0 matches. Metrics report: gateway and checkout at 70.8% errors (4025 each), payments 15.1% (725/4804), all pools 0/5, disk 41% on all three, checkout has 961 log write errors. Deploy report: no deploys in the last 60 min; checkout 5.11.4 (~6.8 days ago) raised the price cache TTL from 60s to 300s; checkout 5.12.0 (~44h ago) changed only the payment-timeout config.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:41:52.650Z",
+  "ms": 31993
+}

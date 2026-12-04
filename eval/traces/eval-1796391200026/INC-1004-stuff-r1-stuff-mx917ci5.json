@@ -1,0 +1,101 @@
+{
+  "id": "INC-1004-stuff-r1-stuff-mx917ci5",
+  "ticketId": "INC-1004-stuff-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "stuff",
+  "question": "checkout stopped emitting logs and dashboards went blank",
+  "startedAt": "2026-12-04T13:40:45.197Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 18,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 7,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "catalog_sql",
+      "ms": 15,
+      "args": {
+        "sql": "SELECT service, version, deployed_at, author, change_summary FROM deploy_history ORDER BY deployed_at DESC LIMIT 10"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 28,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "checkout",
+        "sinceMinutes": 15,
+        "limit": 20
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 4,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 10766,
+      "args": {
+        "symptom": "checkout stopped emitting logs and dashboards went blank"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 18,
+      "args": {
+        "service": "checkout",
+        "contains": "ENOSPC",
+        "sinceMinutes": 60,
+        "limit": 20
+      }
+    },
+    {
+      "name": "metrics_query",
+      "ms": 25,
+      "args": {
+        "service": "checkout"
+      }
+    }
+  ],
+  "tokens": {
+    "input": 27663,
+    "output": 4120,
+    "cacheRead": 12225,
+    "cacheWrite": 4075
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "disk_full",
+    "rootCause": "Checkout's disk is 100% full, so it can no longer write logs. log_write_errors_total went from 835 in the specialist report to 886 on my re-query, so it is still failing. Checkout's last log line was at 13:40:44.853Z, while gateway and payments kept logging after that. That is why its logs and dashboards went blank. At the same time checkout has a 71.6% error rate (4,001 of 5,587 requests) with p95/p99 of 2016/2018ms. Its logs show 504s saying \"upstream timeout after 2000ms calling http://payments:8080\", but payments' latest lines are GET /charge 200 in 6–15ms. So the stall is probably inside checkout (likely blocked writes on the full disk), not in payments. Gateway's 504s (the same 4,001 errors) are just checkout's failures passed along. Ruled out: pool exhaustion (0/5 on all services), a recent deploy (none in the last 60 min), and the other disks (gateway and payments are at 41%). No past incident matched, so this is a new diagnosis.",
+    "fix": "Free disk space on the checkout container's volume right now: delete or truncate old and rotated log files (and anything else large on that volume), then confirm disk_used_pct drops and log_write_errors_total stops rising. Then do a rolling restart of checkout to clear stuck workers. Check that logs come back, dashboards fill in, and the payments 504s stop. Next: set up log rotation with size limits (or ship logs off-box) for checkout, and add a disk-usage alert. If the 504s to payments continue after disk space is freed, look at the network path between checkout and payments.",
+    "confidence": 0.8,
+    "verification": "metrics_query checkout: disk_used_pct 100, log_write_errors_total 886 (835 earlier, so still rising), error_rate 0.716 (4001/5587), p95/p99 2016/2018ms, pool 0/5. Metrics report: gateway and payments disk 41% with no log write errors, all pools 0/5. Logs report: checkout's last line 13:40:44.853Z, gateway still logging at 13:40:46.6Z, payments GET /charge 200 in 6–15ms at 13:40:52Z. Checkout 504 'upstream timeout after 2000ms calling http://payments:8080' (3,281 matches). ENOSPC search in checkout logs: 0 matches, as expected since checkout can't write logs. deploy_history: no deploys in the last 60 min.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:41:20.276Z",
+  "ms": 35079
+}

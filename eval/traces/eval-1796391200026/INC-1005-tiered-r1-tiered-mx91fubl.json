@@ -1,0 +1,171 @@
+{
+  "id": "INC-1005-tiered-r1-tiered-mx91fubl",
+  "ticketId": "INC-1005-tiered-r1",
+  "engineer": "engineer-a",
+  "memoryMode": "tiered",
+  "question": "checkout failing with price mismatch between order and charge",
+  "startedAt": "2026-12-04T13:47:21.537Z",
+  "specialistsDispatched": true,
+  "toolCalls": [
+    {
+      "name": "metrics_query",
+      "ms": 18,
+      "args": {}
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "checkout",
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 14,
+      "args": {
+        "service": "payments",
+        "limit": 5
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 29,
+      "args": {
+        "level": "error",
+        "sinceMinutes": 15,
+        "limit": 50
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 5,
+      "args": {
+        "service": "payments",
+        "sinceMinutes": 15,
+        "limit": 5
+      }
+    },
+    {
+      "name": "deploy_history",
+      "ms": 3,
+      "args": {
+        "service": "gateway",
+        "limit": 3
+      }
+    },
+    {
+      "name": "dispatch_specialists",
+      "ms": 7314,
+      "args": {
+        "symptom": "checkout failing with price mismatch between order and charge"
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 30,
+      "args": {
+        "service": "checkout",
+        "contains": "mismatch",
+        "sinceMinutes": 15,
+        "limit": 10
+      }
+    },
+    {
+      "name": "log_search",
+      "ms": 15,
+      "args": {
+        "service": "checkout",
+        "contains": "cache",
+        "sinceMinutes": 30,
+        "limit": 10
+      }
+    }
+  ],
+  "tokens": {
+    "input": 26089,
+    "output": 4421,
+    "cacheRead": 7040,
+    "cacheWrite": 0
+  },
+  "turns": 11,
+  "model": "claude-opus-5-5",
+  "mekoConversationId": "22475fedf9a34c6c90a69be9ec413f4c",
+  "recall": {
+    "outcome": "weak",
+    "tier": "T2",
+    "evidence": [
+      {
+        "tier": "T2",
+        "score": 0.7941614172615935,
+        "text": "INCIDENT FIX for payments (upstream_latency)\nSymptom: checkout requests hang then fail with 504\nRoot cause: Payments (v3.8.2) is slow, not failing. Every recent /charge returns 200 but takes about 2506–2519ms. Checkout (v5.12.0) gives up on payments after 2000ms, so it logs \"upstream timeout after 2000ms calling http://payments:8080\". The gateway (v2.4.1) then times out at 2000ms on checkout and returns 504 (~2005ms). That explains the hang-then-504 pattern. The recalled pool-exhaustion fix no longer applies: all pools are 0/5, and payments' last pool-exhausted error was at 13:44:56. Nothing was deployed in the last 60 min. The logs don't show why each payments call takes about 2.5s; the likely suspect is the Postgres query or the DB, which hasn't been checked. Separately, checkout has 1049 log write errors with disk at 41%. That may explain some of the checkout failures that never reach payments, but it doesn't cause the 504s.\nFix: Find where payments' /charge spends its ~2.5s. Check Postgres for slow queries and locks (pg_stat_activity) and the payments DB/query path, then fix that bottleneck, for example by killing blocking or long-running queries. Restart payments only if the latency is stuck in the process. To stop the 504s right away, make sure checkout's config.payments block (added in 5.12.0) is present and the payments timeout is set correctly. Keep the timeouts in order (payments < checkout < gateway) rather than just raising them. Then look into checkout's 1049 log write errors.\nVerified by: metrics_query: payments p95 2515ms / p99 2518ms, error rate 16.9%; gateway and checkout at 74.3% errors with p95 about 2006–2016ms; all pools 0/5 (this contradicts the recalled 5/5). log_search on payments over the last 10 min: 2094 matches, newest lines all \"GET /charge 200\" at 2506–2519ms. Logs specialist: gateway logs \"upstream timeout after 2000ms calling http://checkout:8080\", checkout logs the same against payments, and payments' last pool error was at 13:44:56. Deploy history: no deploys in the last 60 min. (confirmed by engineer-a)",
+        "id": "a7f5e862-f322-48ce-b828-583bb77dcdff",
+        "metadata": {
+          "tier": "T2",
+          "promoted": true,
+          "agentId": "engineer-a",
+          "kbId": "9bdec76e-792f-4923-aea8-d66e41617381"
+        }
+      },
+      {
+        "tier": "T3",
+        "score": 0.4,
+        "text": "catalog: [{\"name\":\"checkout\",\"owner_team\":\"commerce\",\"port\":8082,\"upstreams\":[\"payments\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":500,\"runbook_url\":\"runbooks/checkout.md\"},{\"name\":\"gateway\",\"owner_team\":\"edge\",\"port\":8081,\"upstreams\":[\"checkout\"],\"slo_availability\":\"99.9\",\"slo_p95_ms\":800,\"runbook_url\":\"runbooks/gateway.md\"},{\"name\":\"payments\",\"owner_team\":\"payments\",\"port\":8083,\"upstreams\":[],\"slo_availability\":\"99.95\",\"slo_p95_ms\":300,\"runbook_url\":\"runbooks/payments.md\"}] | recent deploys: [{\"service\":\"checkout\",\"version\":\"5.12.0\",\"minutes_ago\":2632,\"change\":\"read payment timeouts from config.payments (new config block)\"},{\"service\":\"gateway\",\"version\":\"2.4.1\",\"minutes_ago\":6932,\"change\":\"tighten upstream timeout to 2000ms\"},{\"service\":\"checkout\",\"version\":\"5.11.4\",\"minutes_ago\":9812,\"change\":\"price cache TTL 60s -> 300s\"}]",
+        "metadata": {
+          "source": "postgres"
+        }
+      }
+    ],
+    "steps": [
+      {
+        "tier": "T0",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 0,
+        "chars": 0
+      },
+      {
+        "tier": "T1",
+        "queried": true,
+        "hits": 0,
+        "bestScore": 0,
+        "outcome": "miss",
+        "ms": 766,
+        "chars": 0
+      },
+      {
+        "tier": "T2",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.794,
+        "outcome": "weak",
+        "ms": 660,
+        "chars": 2073
+      },
+      {
+        "tier": "T3",
+        "queried": true,
+        "hits": 1,
+        "bestScore": 0.4,
+        "outcome": "miss",
+        "ms": 9,
+        "chars": 837
+      }
+    ],
+    "tokensApprox": 729,
+    "gap": "no runbook matched in the knowledge base"
+  },
+  "diagnosis": {
+    "service": "checkout",
+    "faultClass": "cache_stale",
+    "rootCause": "Checkout (v5.12.0) rejects orders because the amount charged doesn't match the catalog. Its own logs show \"total mismatch: charged 1499 for sku-1, catalog says 1999\" and \"charged 4499 for sku-2, catalog says 4999\": 607 matches in 15 minutes, each returning 500 in about 20–30ms. Payments (3.8.2) returns 200 on /charge with no errors, so the charge succeeds but uses an amount exactly 500 lower than the current catalog price. A fixed offset on every SKU points to an outdated price being used for the charge, not broken arithmetic. The most likely source is checkout's price cache: 5.11.4 (meera, about 6.8 days ago) raised its TTL from 60s to 300s, so cached prices can stay up to 5 minutes behind a catalog price change. Nothing was deployed in the last 60 minutes. The mismatches started at 13:47:21, just after the earlier 504 timeouts stopped at 13:46:43. That would fit a catalog price update meeting a cached copy, but this is NOT directly confirmed: a search of checkout logs for \"cache\" returned 0 lines, and I didn't confirm where payments gets its amount. The recalled upstream_latency/504 fix doesn't apply because this is a different error.",
+    "fix": "1) Flush checkout's price cache now, or do a rolling restart of checkout to clear the in-memory cache. Mismatch errors should stop within one request cycle. 2) Set the price cache TTL back to 60s with a config change, not a version rollback. Rolling back to before 5.11.4 would also remove the config.payments block added in 5.12.0. 3) If mismatches continue after the flush, the old price isn't in checkout's cache. Check where payments gets the amount (its own price data or a reused idempotency key with an old amount, since 3.8.2 added idempotency keys) and flush or correct that. 4) Refund or reconcile orders charged 1499/4499 instead of 1999/4999 since 13:47:21.",
+    "confidence": 0.55,
+    "verification": "log_search checkout \"mismatch\" (15 min): 607 matches, newest 13:47:38 \"total mismatch: charged 4499 for sku-2, catalog says 4999\" / \"charged 1499 for sku-1, catalog says 1999\". Logs specialist: gateway shows 6425 copies of the same upstream 500, payments returns GET /charge 200, mismatches start 13:47:21. Metrics: gateway/checkout 73.2% errors, payments 16%, all pools 0/5. Deploys: none in 60 min; checkout 5.11.4 raised price cache TTL from 60s to 300s. Gap: checkout log search for \"cache\" returned 0, so the stale cache is inferred, not observed.",
+    "reusedMemory": false
+  },
+  "finishedAt": "2026-12-04T13:48:03.956Z",
+  "ms": 42419
+}
