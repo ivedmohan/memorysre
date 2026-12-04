@@ -1,6 +1,8 @@
 node_modules/
 .env
 logs/*.log
-eval/results/*.json
 dist/
 .DS_Store
+site/.vercel/
+.vercel/
+.env.local

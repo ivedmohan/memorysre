@@ -46,6 +46,8 @@ Replays the ticket set under three conditions (stateless, context stuffing, tier
 
 ## Results so far
 
+Live replay of these runs: **https://memorysre.vercel.app** (static page built from the committed results and traces by `node site/build.mjs`; nothing on it is typed by hand).
+
 Measured 2026-12-04 at commit a8a9fc3, 10 generated tickets per condition (5 first-time, 5 repeats of the same fault class, repeats seen by the other engineer), Opus 5.5, one run. Rows: `eval/results/eval-1796327928639.json`; per-call traces: `eval/traces/`.
 
 | condition | accuracy | first-time tokens | repeat tokens | repeat tool calls | repeats that reused a fix |

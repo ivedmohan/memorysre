@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemorySRE: never solve it twice</title>
+<meta name="description" content="Replay of real evaluation runs: an on-call agent with tiered memory on Meko versus two baselines.">
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1: #ffffff; --surface-2: #f5f5f5; --border: #e3e3e3;
+    --text-primary: #191919; --text-secondary: #666666;
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; /* none, stuff, tiered */
+    --good: #0aac23; --critical: #dc3c3d; --warning: #fbb315;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --surface-1: #191919; --surface-2: #232323; --border: #343434; --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface-1); color: var(--text-primary); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 48px 0 6px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  p { margin: 6px 0; }
+  .muted { color: var(--text-secondary); }
+  .small { font-size: 13px; }
+  a { color: var(--series-1); }
+  code, .mono { font-family: var(--mono); font-size: 13px; }
+  .links a { margin-right: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 20px; }
+  .tile { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; background: var(--surface-2); }
+  .tile .label { font-size: 13px; color: var(--text-secondary); }
+  .tile .value { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; margin-top: 2px; }
+  .tile .sub { font-size: 13px; color: var(--text-secondary); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--border); border-radius: 10px; padding: 16px; background: var(--surface-1); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; margin: 6px 0 10px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  .chart { position: relative; }
+  .bars { display: grid; grid-template-columns: 110px 1fr 70px; row-gap: 2px; align-items: center; }
+  .bars .grp { grid-column: 1 / -1; font-size: 13px; color: var(--text-secondary); margin: 10px 0 4px; }
+  .bars .name { font-size: 13px; }
+  .bars .track { height: 14px; position: relative; }
+  .bars .bar { position: absolute; left: 0; top: 0; height: 14px; border-radius: 0 4px 4px 0; background: var(--c); min-width: 2px; cursor: default; }
+  .bars .bar:hover { outline: 2px solid var(--surface-1); box-shadow: 0 0 0 3px var(--c); }
+  .bars .val { font-family: var(--mono); font-size: 12px; text-align: right; }
+  .tip { position: absolute; pointer-events: none; background: var(--text-primary); color: var(--surface-1); font-size: 12px; padding: 6px 8px; border-radius: 6px; white-space: nowrap; display: none; z-index: 5; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-secondary); font-weight: 500; }
+  td.num, th.num { text-align: right; font-family: var(--mono); }
+  .ok { color: var(--good); } .bad { color: var(--critical); }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); margin-left: 6px; }
+  .badge.reuse { border-color: var(--series-3); color: var(--series-3); }
+  .walk { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .step { font-family: var(--mono); font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); }
+  .step.hit { border-color: var(--series-3); } .step.weak { border-color: var(--warning); }
+  .calls { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+  .call { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); }
+  .call.denied { border-style: dashed; }
+  pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 6px 0; max-height: 260px; overflow: auto; }
+  .matrix td.cell { cursor: pointer; } .matrix td.cell:hover { background: var(--surface-2); } .matrix td.sel { outline: 2px solid var(--series-1); }
+  details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+  .tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .tiers .card b { display: block; margin-bottom: 4px; }
+  .gen { font-size: 12px; color: var(--text-secondary); border-left: 3px solid var(--warning); padding-left: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>MemorySRE: never solve it twice</h1>
+  <p class="muted">An on-call agent that remembers fixes across engineers. Tiered memory on <a href="https://mekodata.ai">Meko</a> as the context layer. ContextCon, Theme 02.</p>
+  <p class="links small"><a id="repo" href="#">GitHub repo</a><a id="meko" href="#">Meko console</a><a href="#how">How it works</a><a href="#replay">Replay every run</a></p>
+  <p class="gen" id="provenance">Loading…</p>
+
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Cost of a repeat incident</h2>
+  <p class="muted small">Average per investigation, by condition. "Cold" is the first time a fault class is seen; "repeat" is the same fault class again, handled by the other engineer. Tool calls include the specialists' calls.</p>
+  <div class="legend"><span style="--c:var(--series-1)">none: stateless agent</span><span style="--c:var(--series-2)">stuff: every past fix pasted into the prompt</span><span style="--c:var(--series-3)">tiered: MemorySRE recall on Meko</span></div>
+  <div class="row">
+    <div class="card chart"><h3>Tokens per investigation</h3><div class="bars" id="tokensChart"></div></div>
+    <div class="card chart"><h3>Tool calls per investigation</h3><div class="bars" id="callsChart"></div></div>
+  </div>
+  <details style="margin-top:10px"><summary>Table view</summary><div id="summaryTable"></div></details>
+
+  <h2>Same fault, twice</h2>
+  <p class="muted small">Two real runs from the demo, not from the eval: payments ran out of database connections, engineer-a solved it cold, approved the fix, and engineer-b got the same fault twenty minutes later.</p>
+  <div class="row" id="demoPair"></div>
+
+  <h2 id="replay">Replay every run</h2>
+  <p class="muted small">10 generated tickets, replayed in order under each condition. Click a cell to open the full trace: recall walk, tool calls, diagnosis. ✓ means the diagnosis named the injected service and fault class.</p>
+  <div id="matrix"></div>
+  <div id="detail" style="margin-top:16px"></div>
+
+  <h2 id="how">How it works</h2>
+  <div class="tiers">
+    <div class="card"><b>T0 session</b><span class="small muted">What this investigation already learned. In process, scoped to the ticket.</span></div>
+    <div class="card"><b>T1 developer</b><span class="small muted">This engineer's own confirmed fixes. Meko private memory, written on resolve.</span></div>
+    <div class="card"><b>T2 team</b><span class="small muted">Fixes a human approved. Meko promotion moves them into the shared knowledge base.</span></div>
+    <div class="card"><b>T3 service</b><span class="small muted">Runbooks, service catalog and deploy history. Knowledge base plus Postgres.</span></div>
+  </div>
+  <p class="small muted" style="margin-top:12px">Recall walks T0 to T3 under a 1,500-token budget and stops at the first tier that answers. A hit is a hypothesis: the lead agent verifies it with one tool call before reusing it, because Meko's rerank scores a wrong fix nearly as high as a right one. Measured quirks are in <a id="gotchas" href="#">GOTCHAS.md</a>.</p>
+  <div class="tip" id="tip"></div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const fmt = (n) => n.toLocaleString("en-US");
+const COND = { none: { c: "var(--series-1)", label: "none" }, stuff: { c: "var(--series-2)", label: "stuff" }, tiered: { c: "var(--series-3)", label: "tiered" } };
+const tip = $("#tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; moveTip(e); }
+function moveTip(e) { tip.style.left = (e.pageX + 12) + "px"; tip.style.top = (e.pageY - 28) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+fetch("data.json").then((r) => r.json()).then(render).catch((e) => { $("#provenance").textContent = "Could not load data.json: " + e; });
+
+function avg(rows, k) { return rows.length ? Math.round(rows.reduce((n, r) => n + (r[k] || 0), 0) / rows.length) : 0; }
+
+function render(d) {
+  const rows = d.results.rows, conds = d.results.conditions;
+  $("#repo").href = d.repo; $("#meko").href = d.meko.console; $("#gotchas").href = d.repo + "/blob/main/GOTCHAS.md";
+  $("#provenance").innerHTML = `Every number on this page is read from <code>${esc(d.results_file)}</code> and <code>eval/traces/</code> in the repo. Measured ${new Date(d.results.generated_at).toUTCString()}, model <code>${esc(d.results.model)}</code>, ${d.results.nTickets} tickets per condition, ${d.results.runs} run. Tickets are GENERATED synthetic incidents; the faults were injected into a real three-service stack.`;
+
+  const by = (c) => rows.filter((r) => r.condition === c);
+  const stat = (c) => { const rs = by(c), rep = rs.filter((r) => r.repeat), cold = rs.filter((r) => !r.repeat); return { c, n: rs.length, accuracy: rs.filter((r) => r.correct).length / rs.length, coldTok: avg(cold, "tokens"), repTok: avg(rep, "tokens"), coldCalls: avg(cold, "toolCalls"), repCalls: avg(rep, "toolCalls"), repMs: avg(rep, "ms"), coldMs: avg(cold, "ms"), reuse: rep.filter((r) => r.reused).length, reps: rep.length, errors: rs.filter((r) => r.error).length }; };
+  const S = Object.fromEntries(conds.map((c) => [c, stat(c)]));
+  const t = S.tiered, s = S.stuff, n = S.none;
+
+  // tiles
+  const tiles = [
+    { label: "Repeat tokens, tiered vs stuff", value: `${Math.round((1 - t.repTok / s.repTok) * 100)}% less`, sub: `${fmt(t.repTok)} vs ${fmt(s.repTok)} per repeat` },
+    { label: "Repeat tokens, tiered vs none", value: `${Math.round((1 - t.repTok / n.repTok) * 100)}% less`, sub: `${fmt(t.repTok)} vs ${fmt(n.repTok)} per repeat` },
+    { label: "Tool calls per repeat", value: `${t.repCalls} vs ${n.repCalls}`, sub: `tiered vs none (stuff: ${s.repCalls})` },
+    { label: "Repeats that reused a stored fix", value: `${t.reuse} / ${t.reps}`, sub: `tiered (stuff ${s.reuse}/${s.reps}, none ${n.reuse}/${n.reps})` },
+    { label: "Accuracy, all tickets", value: conds.map((c) => `${Math.round(S[c].accuracy * 100)}%`).join(" · "), sub: conds.join(" · ") },
+  ];
+  $("#tiles").innerHTML = tiles.map((x) => `<div class="tile"><div class="label">${x.label}</div><div class="value">${x.value}</div><div class="sub">${x.sub}</div></div>`).join("");
+
+  // bar charts (grouped by cold / repeat; one bar per condition; direct value labels)
+  const bars = (el, key, unit) => {
+    const max = Math.max(...conds.flatMap((c) => [S[c]["cold" + key], S[c]["rep" + key]]));
+    let html = "";
+    for (const [grp, pre] of [["Cold (first time)", "cold"], ["Repeat", "rep"]]) {
+      html += `<div class="grp">${grp}</div>`;
+      for (const c of conds) {
+        const v = S[c][pre + key];
+        html += `<div class="name">${COND[c].label}</div><div class="track"><div class="bar" style="--c:${COND[c].c};width:${(v / max * 100).toFixed(1)}%" data-tip="${COND[c].label}, ${grp.toLowerCase()}: ${fmt(v)} ${unit} on average over ${pre === "rep" ? S[c].reps : S[c].n - S[c].reps} runs"></div></div><div class="val">${fmt(v)}</div>`;
+      }
+    }
+    el.innerHTML = html;
+  };
+  bars($("#tokensChart"), "Tok", "tokens"); bars($("#callsChart"), "Calls", "tool calls");
+  document.querySelectorAll(".bar").forEach((b) => { b.addEventListener("mouseenter", (e) => showTip(e, b.dataset.tip)); b.addEventListener("mousemove", moveTip); b.addEventListener("mouseleave", hideTip); });
+
+  $("#summaryTable").innerHTML = `<table><tr><th>condition</th><th class="num">n</th><th class="num">accuracy</th><th class="num">cold tokens</th><th class="num">repeat tokens</th><th class="num">cold calls</th><th class="num">repeat calls</th><th class="num">cold ms</th><th class="num">repeat ms</th><th class="num">reused</th><th class="num">errors</th></tr>` +
+    conds.map((c) => { const x = S[c]; return `<tr><td>${c}</td><td class="num">${x.n}</td><td class="num">${(x.accuracy * 100).toFixed(0)}%</td><td class="num">${fmt(x.coldTok)}</td><td class="num">${fmt(x.repTok)}</td><td class="num">${x.coldCalls}</td><td class="num">${x.repCalls}</td><td class="num">${fmt(x.coldMs)}</td><td class="num">${fmt(x.repMs)}</td><td class="num">${x.reuse}/${x.reps}</td><td class="num">${x.errors}</td></tr>`; }).join("") + "</table>";
+
+  // demo pair
+  $("#demoPair").innerHTML = d.demoTraces.map((tr, i) => `<div class="card">${traceCard(tr, i === 0 ? "Cold: engineer-a" : "Repeat: engineer-b, after approval", null)}</div>`).join("");
+
+  // matrix
+  const ticketIds = [...new Set(rows.map((r) => r.ticket))];
+  const tk = Object.fromEntries(d.tickets.map((x) => [x.id, x]));
+  let html = `<table class="matrix"><tr><th>ticket</th><th>injected</th><th>symptom (generated)</th>${conds.map((c) => `<th>${c}</th>`).join("")}</tr>`;
+  for (const id of ticketIds) {
+    const r0 = rows.find((r) => r.ticket === id), tkt = tk[id] || {};
+    html += `<tr><td class="mono">${id}${r0.repeat ? '<span class="badge">repeat</span>' : ""}</td><td class="mono">${tkt.inject ? tkt.inject.service + " / " + tkt.fault_class : r0.fault_class}</td><td class="small">${esc(tkt.symptom || "")}</td>`;
+    for (const c of conds) {
+      const r = rows.find((x) => x.ticket === id && x.condition === c);
+      html += `<td class="cell mono" data-id="${id}-${c}-r1">${r.correct ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'} ${fmt(r.tokens)}t · ${r.toolCalls}c${r.reused ? '<span class="badge reuse">reused</span>' : ""}${r.recall ? ` <span class="muted">${r.recall.replace("@-", "")}</span>` : ""}</td>`;
+    }
+    html += "</tr>";
+  }
+  $("#matrix").innerHTML = html + "</table>";
+  const traces = Object.fromEntries(d.evalTraces.map((x) => [x.ticketId, x]));
+  document.querySelectorAll(".matrix .cell").forEach((td) => td.addEventListener("click", () => {
+    document.querySelectorAll(".matrix .sel").forEach((x) => x.classList.remove("sel")); td.classList.add("sel");
+    const tr = traces[td.dataset.id]; const [tid] = td.dataset.id.split("-tiered-r1,-none-r1,-stuff-r1");
+    const tkt = tk[td.dataset.id.slice(0, 8)];
+    $("#detail").innerHTML = tr ? `<div class="card">${traceCard(tr, `${tr.ticketId} · ${tr.memoryMode} · ${tr.engineer}`, tkt)}</div>` : "<p class='muted'>No trace for that run.</p>";
+    $("#detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }));
+}
+
+function traceCard(tr, title, ticket) {
+  const dg = tr.diagnosis || {};
+  const correct = ticket ? (dg.faultClass === ticket.fault_class && dg.service === ticket.inject.service) : null;
+  const tok = tr.tokens.input + tr.tokens.cacheRead + tr.tokens.output;
+  return `<h3>${esc(title)}${dg.reusedMemory ? '<span class="badge reuse">reused memory</span>' : ""}${correct === true ? '<span class="badge ok">correct</span>' : correct === false ? '<span class="badge bad">wrong</span>' : ""}</h3>
+  <p class="small"><b>Ticket:</b> ${esc(tr.question)}</p>
+  <p class="small muted">${fmt(tr.ms)} ms · ${tr.turns} turns · ${fmt(tok)} tokens (${fmt(tr.tokens.input)} in, ${fmt(tr.tokens.output)} out, ${fmt(tr.tokens.cacheRead)} cached) · ${tr.toolCalls.length} tool calls${tr.mekoConversationId ? ` · Meko conversation <code>${esc(tr.mekoConversationId.slice(0, 8))}…</code>` : ""}</p>
+  ${tr.recall ? `<p class="small"><b>Recall walk</b> (${tr.recall.outcome}${tr.recall.tier ? " at " + tr.recall.tier : ""}, ~${tr.recall.tokensApprox} tokens injected)</p><div class="walk">${tr.recall.steps.map((s) => `<span class="step ${s.outcome}">${s.tier}: ${s.outcome}${s.queried ? " @ " + s.bestScore : ""}${s.ms ? " · " + s.ms + "ms" : ""}</span>`).join("")}</div>${tr.recall.evidence.length ? `<details><summary>Evidence handed to the agent (${tr.recall.evidence.length})</summary>${tr.recall.evidence.map((e) => `<pre>[${e.tier} score=${e.score.toFixed(3)}] ${esc(e.text)}</pre>`).join("")}</details>` : ""}` : `<p class="small muted">No recall in this condition.</p>`}
+  <p class="small"><b>Tool calls</b> in order${tr.specialistsDispatched ? " (specialists dispatched)" : ""}</p><div class="calls">${tr.toolCalls.map((c) => `<span class="call ${c.name.includes("denied") ? "denied" : ""}">${esc(c.name)}${c.ms ? " " + c.ms + "ms" : ""}</span>`).join("")}</div>
+  ${tr.error ? (dg.service ? `<p class="small muted">After the diagnosis, logging to Meko failed (fixed in a later commit): <code>${esc(tr.error.slice(0, 90))}…</code></p>` : `<p class="small bad">Error: ${esc(tr.error)}</p>`) : ""}
+  ${dg.service ? `<p class="small"><b>Diagnosis:</b> <code>${esc(dg.service)} / ${esc(dg.faultClass)}</code> · confidence ${dg.confidence}</p><pre>${esc(dg.rootCause)}\n\nFix: ${esc(dg.fix)}\n\nVerification: ${esc(dg.verification)}</pre>` : ""}`;
+}
+</script>
+</body>
+</html>
