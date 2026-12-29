@@ -169,4 +169,4 @@ Version 0.1.0 supports in-session trace lookup. Planned work includes durable in
 
 Built for **ContextCon · Theme 02 · Agentic support**.
 
-[Meko](https://mekodata.ai) provides the context layer. [TraceRoot](https://github.com/traceroot-ai/traceroot) informed the dashboard and regression workflow. [fridaySRE](https://devpost.com/software/fridaysre) inspired the IDE and specialist model, [OpenSRE](https://github.com/swapnildahiphale/OpenSRE) the fault-injection approach, and [TencentDB Agent Memory](https://github.com/TencentCloud/TencentDB-Agent-Memory) the human review and sharing concepts.
+[Meko](https://mekodata.ai) provides the context layer. [TraceRoot](https://github.com/traceroot-ai/traceroot) informed the dashboard and regression workflow. [fridaySRE](https://devpost.com/software/fridaysre) inspired the IDE and specialist model, [OpenSRE](https://github.com/swapnildahiphale/OpenSRE) the fault-injection approach, and [TencentDB Agent Memory](https://github.com/TencentCloud/TencentDB-Agent-Memory) the human review and sharing concepts
